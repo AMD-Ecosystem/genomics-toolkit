@@ -3,7 +3,7 @@ process CLAIR3_CALL {
     label 'process_high'
     label 'gpu'
 
-    container { Containers.image('clair3', params) }
+    container { Components.image('clair3', params) }
 
     input:
     tuple val(meta), path(bam), path(bai)
@@ -20,7 +20,7 @@ process CLAIR3_CALL {
     def bind     = Rocm.bind(task, params)
     def model    = Rocm.clair3Model(params, meta.platform)
     def platform = (meta.platform ?: params.platform).toLowerCase()
-    def gpu_flag = params.gpu_call ? '--use_gpu' : ''
+    def gpu_flag = Rocbio.flag(params.gpu_call) ? '--use_gpu' : ''
     def bed      = meta.bed ? "--bed_fn=${meta.bed}" : ''
     """
     mkdir -p ${meta.id}
@@ -40,7 +40,7 @@ process CLAIR3_CALL {
     "${task.process}":
         clair3: \$(run_clair3.sh --version 2>&1 | head -1 || echo unknown)
         model: ${model}
-        gpu: ${params.gpu_call}
+        gpu: ${Rocbio.flag(params.gpu_call)}
     END_VERSIONS
     """
 

@@ -11,11 +11,17 @@ stage, and cannot run it on anything but NVIDIA.
 
 | | Parabricks | rocbio |
 |---|---|---|
-| Packaging | one monolithic image | one image per tool + manifest |
+| Packaging | one monolithic image | one image per component, released by its own repo |
+| Component reuse | impossible | every component runs standalone, same artefact |
 | Orchestration | internal, opaque | Nextflow (resume, provenance, K8s/SLURM/cloud) |
 | Tools | closed forks | upstream AMD-AIOSS repos, each independently useful |
 | Extension point | none | add a module + 3 lines in a subworkflow |
 | Accuracy claim | "concordant with GATK" | hap.py vs GIAB, run in CI, published |
+
+The integration layer **pins** component releases in
+[components/registry.json](../components/registry.json); it never rebuilds them.
+That keeps one artefact behind both the standalone and pipeline paths, and makes
+a component upgrade a one-line diff.
 
 The cost of this choice is that there is no fused `fq2bam` kernel, so the
 short-read lane has a CPU-bound middle. That is a known, bounded gap (below), not
@@ -31,10 +37,10 @@ graph TB
   subgraph L4["L4 · Orchestration"]
     NF["main.nf · workflows/ · subworkflows/ · modules/<br/>conf/rocm.config — request / access / binding"]
   end
-  subgraph L3["L3 · Containers"]
-    IMG["containers/manifest.json<br/>arch-tagged GPU images, shared CPU base"]
+  subgraph L3["L3 · Component images (released by each repo)"]
+    IMG["components/registry.json pins tag or digest<br/>arch-tagged GPU images · consumed unmodified"]
   end
-  subgraph L2["L2 · Tools (upstream repos)"]
+  subgraph L2["L2 · Components (own repos, own release cadence)"]
     MM2["minimap2-gpu"]; MBWA["minibwa"]; C3["Clair3 ROCm"]; DV["DeepVariant ROCm"]; ST["samtools"]
   end
   subgraph L1["L1 · Primitives"]
@@ -71,18 +77,20 @@ runs nothing stops two tasks initialising device 0. `bin/rocm-exec` takes an
 `flock` per device and `exec`s the payload so the lock is held for exactly the
 process lifetime.
 
-**3. Arch-tagged container images.**
-ROCm code objects are not portable across `gfx` targets, and fat binaries for
-every arch cost several GB per image. `containers/manifest.json` encodes
-`(tool, rocm_version, gfx_arch) -> image ref` once, consumed by both Nextflow and
-the build tooling, so a mismatch surfaces in the first log line instead of as a
-pull failure 40 minutes in.
+**3. Arch-tagged component images, pinned not rebuilt.**
+ROCm code objects are not portable across `gfx` targets.
+`components/registry.json` encodes `(component, rocm_version, gfx_arch) -> image`
+once, consumed by both Nextflow and the CLI, so a mismatch surfaces in the first
+log line instead of as a pull failure 40 minutes in. Because the images are
+consumed unmodified, rocbio's task helpers are bash-only and mounted in at
+runtime rather than baked into a derived layer — verified working in a stock
+biocontainer with no python and no ROCm userspace.
 
-**4. Preflight before payload.**
-`bin/rocm-preflight` runs inside the task sandbox with the same device filter the
-real payload will see, and fails the run if no Instinct GPU is visible. Silent
-CPU fallback is the single most expensive failure mode in GPU genomics — a run
-that "works" but is 30× slower.
+**4. Preflight before payload, per component image.**
+`bin/rocm-preflight` runs inside each GPU component's image with the same device
+filter the real payload will see, and fails the run if no Instinct GPU is
+visible. Silent CPU fallback is the single most expensive failure mode in GPU
+genomics — a run that "works" but is 30× slower.
 
 **5. Stages are not fused.**
 Alignment emits an unsorted BAM and releases the GPU; sorting is a separate CPU

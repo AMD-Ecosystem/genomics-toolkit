@@ -7,7 +7,7 @@ process HAPPY_BENCHMARK {
     tag { meta.id }
     label 'process_medium'
 
-    container { Containers.image('happy', params) }
+    container { Components.image('happy', params) }
 
     input:
     tuple val(meta), path(query_vcf), path(query_tbi)

@@ -14,7 +14,7 @@ include { GERMLINE_SHORTREAD } from './workflows/germline_shortread'
 
 workflow {
     main:
-    if( params.help ) {
+    if( Rocbio.flag(params.help) ) {
         log.info Rocbio.help(params, workflow.manifest.version)
     }
     else {

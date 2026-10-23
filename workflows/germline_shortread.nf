@@ -18,8 +18,8 @@ workflow GERMLINE_SHORTREAD {
     main:
     ch_versions = Channel.empty()
 
-    if (!params.skip_preflight) {
-        ROCM_PREFLIGHT()
+    if (!Rocbio.flag(params.skip_preflight)) {
+        ROCM_PREFLIGHT(Channel.of('minibwa', 'deepvariant'))
         ch_versions = ch_versions.mix(ROCM_PREFLIGHT.out.versions)
     }
 
@@ -36,7 +36,7 @@ workflow GERMLINE_SHORTREAD {
     )
     ch_versions = ch_versions.mix(ALIGN_AND_PREP.out.versions)
 
-    if (!params.skip_qc) {
+    if (!Rocbio.flag(params.skip_qc)) {
         SAMTOOLS_STATS(ALIGN_AND_PREP.out.bam_bai, PREPARE_REFERENCE.out.fasta_fai)
         ch_versions = ch_versions.mix(SAMTOOLS_STATS.out.versions)
     }

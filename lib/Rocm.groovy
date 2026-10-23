@@ -10,7 +10,7 @@ class Rocm {
     static final Set<String> FENCED_EXECUTORS = ['k8s', 'awsbatch', 'google-batch'] as Set
 
     static String bind(task, params, int slots = 0) {
-        if (!params.gpu_binding) return ''
+        if (!Rocbio.flag(params.gpu_binding)) return ''
         if (task?.executor in FENCED_EXECUTORS) return ''
         def n = slots > 0 ? slots : (params.gpus_per_task as int)
         return "rocm-exec --slots ${n} --lock-dir '${params.gpu_lock_dir}' --var ${params.gpu_binding_var} --"

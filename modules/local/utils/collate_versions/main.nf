@@ -1,7 +1,7 @@
 process COLLATE_VERSIONS {
     label 'process_single'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     path versions

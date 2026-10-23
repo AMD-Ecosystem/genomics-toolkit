@@ -3,7 +3,7 @@ process MINIMAP2_INDEX {
     label 'process_high_memory'
     label 'process_medium'
 
-    container { Containers.image('minimap2', params) }
+    container { Components.image('minimap2', params) }
 
     input:
     path fasta

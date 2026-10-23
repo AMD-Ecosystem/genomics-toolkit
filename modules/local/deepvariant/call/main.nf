@@ -3,7 +3,7 @@ process DEEPVARIANT_CALL {
     label 'process_high'
     label 'gpu'
 
-    container { Containers.image('deepvariant', params) }
+    container { Components.image('deepvariant', params) }
 
     input:
     tuple val(meta), path(bam), path(bai)
@@ -40,7 +40,7 @@ process DEEPVARIANT_CALL {
     "${task.process}":
         deepvariant: \$(/opt/deepvariant/bin/run_deepvariant --version 2>&1 | head -1 || echo unknown)
         model_type: ${model}
-        gpu: ${params.gpu_call}
+        gpu: ${Rocbio.flag(params.gpu_call)}
     END_VERSIONS
     """
 

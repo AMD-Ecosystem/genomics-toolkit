@@ -34,7 +34,12 @@ workflow ALIGN_AND_PREP {
 
     ch_markdup_metrics = Channel.empty()
 
-    if (params.markdup) {
+    // Duplicate marking is a short-read concept: ONT/HiFi reads start at
+    // effectively random positions, so position-based dedup only destroys
+    // real coverage. Default it off for long-read aligners.
+    def do_markdup = Rocbio.flag(params.markdup) && aligner != 'minimap2'
+
+    if (do_markdup) {
         // markdup does its own collate/fixmate/sort, so skip the standalone sort
         SAMTOOLS_MARKDUP(ch_raw_bam)
         ch_bam             = SAMTOOLS_MARKDUP.out.bam

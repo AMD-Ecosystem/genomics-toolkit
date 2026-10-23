@@ -9,7 +9,7 @@ JDK_VERSION  ?= 17
 NXF_VER      ?= 26.10.3
 export NXF_VER
 
-ARCH         ?= $(shell python3 -c "import json;print(json.load(open('containers/manifest.json'))['default_arch'])")
+ARCH         ?= $(shell python3 -c "import json;print(json.load(open('components/registry.json'))['default_arch'])")
 PROFILE      ?= docker,local
 export NXF_HOME := $(TOOLS)/nxf
 export JAVA_HOME := $(JDK_HOME)
@@ -51,10 +51,10 @@ tests/data/ref.fa:
 
 # ---------------------------------------------------------------------- checks
 .PHONY: lint
-lint: tools ## parse-check every Nextflow script and the JSON manifest
-	@python3 -c "import json;json.load(open('containers/manifest.json'));print('manifest ok')"
-	@bash -n bin/rocm-exec && echo "rocm-exec ok"
-	@python3 -m py_compile bin/rocm-preflight rocbio tests/gen_testdata.py && echo "python ok"
+lint: tools ## parse-check every Nextflow script, helper and the registry
+	@python3 -c "import json;json.load(open('components/registry.json'));print('registry ok')"
+	@bash -n bin/rocm-exec bin/rocm-preflight && echo "bash helpers ok"
+	@python3 -m py_compile rocbio tests/gen_testdata.py && echo "python ok"
 	@$(NEXTFLOW) -quiet run . --help -profile test >/dev/null && echo "nextflow config ok"
 
 .PHONY: stub
@@ -70,13 +70,13 @@ doctor: ## report local ROCm / container / Nextflow readiness
 	@./rocbio doctor
 
 # ----------------------------------------------------------------- containers
-.PHONY: containers
-containers: ## build all container images for ARCH (default: manifest default_arch)
-	DOCKER_BUILDKIT=1 ./rocbio containers build --arch $(ARCH)
+.PHONY: components
+components: ## pull all component images for ARCH
+	./rocbio components pull --arch $(ARCH)
 
-.PHONY: containers-list
-containers-list: ## show resolved image references for ARCH
-	@./rocbio containers list --arch $(ARCH)
+.PHONY: components-list
+components-list: ## show resolved component images for ARCH
+	@./rocbio components list --arch $(ARCH)
 
 # ---------------------------------------------------------------------- misc
 .PHONY: clean

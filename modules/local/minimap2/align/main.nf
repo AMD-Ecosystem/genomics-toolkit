@@ -3,7 +3,7 @@ process MINIMAP2_ALIGN {
     label 'process_high'
     label 'gpu'
 
-    container { Containers.image('minimap2', params) }
+    container { Components.image('minimap2', params) }
 
     input:
     tuple val(meta), path(reads)
@@ -18,7 +18,7 @@ process MINIMAP2_ALIGN {
     def args    = task.ext.args   ?: ''
     def prefix  = task.ext.prefix ?: "${meta.id}"
     def bind    = Rocm.bind(task, params)
-    def use_gpu = params.gpu_align ? 'true' : 'false'
+    def use_gpu = Rocbio.flag(params.gpu_align) ? 'true' : 'false'
     // minimap2 threads are the bottleneck on the CPU side of the pipe; leave
     // a couple of cores for the BAM encoder downstream
     def mm_cpus = Math.max(1, (task.cpus as int) - 2)

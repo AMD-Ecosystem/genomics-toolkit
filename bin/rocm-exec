@@ -54,10 +54,13 @@ device_count() {
             awk '/^simd_count/ {exit ($2>0)?0:1}' "$p" && n=$((n+1)) || true
         done
     fi
+    # Deliberately NOT falling back to counting /dev/dri/renderD*: those include
+    # non-GPU DRI devices, so that count over-reports and oversubscribes.
     if [[ $n -eq 0 ]]; then
-        n=$(ls -1 /dev/dri/renderD* 2>/dev/null | wc -l)
+        echo "rocm-exec: cannot read KFD topology; assuming 1 device" >&2
+        n=1
     fi
-    echo "$((n > 0 ? n : 1))"
+    echo "$n"
 }
 
 # ------------------------------------------------------------------ pass-through

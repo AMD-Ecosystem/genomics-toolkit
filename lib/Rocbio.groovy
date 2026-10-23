@@ -9,6 +9,23 @@ class Rocbio {
 
     static String names() { PIPELINES.keySet().join(' | ') }
 
+    /**
+     * Coerce a boolean-ish param.
+     *
+     * `--markdup false` on the command line arrives as the STRING "false",
+     * which is truthy in Groovy - so a bare `if( params.markdup )` silently
+     * does the opposite of what the user asked. Every boolean param must go
+     * through here.
+     */
+    static boolean flag(value) {
+        if( value == null ) return false
+        if( value instanceof Boolean ) return value
+        def s = value.toString().trim().toLowerCase()
+        if( s in ['false', 'no', 'off', '0', ''] ) return false
+        if( s in ['true', 'yes', 'on', '1'] ) return true
+        throw new IllegalArgumentException("rocbio: cannot interpret '${value}' as true/false")
+    }
+
     static String help(params, String version) {
         def rows = PIPELINES.collect { k, v -> "      ${k.padRight(14)} ${v}" }.join('\n')
         return """
@@ -61,9 +78,9 @@ ${rows}
         return errs
     }
 
-    /** One-line summary of the resolved GPU container set, logged at startup so a
+    /** One-line summary of the resolved GPU component images, logged at startup so a
      *  wrong arch tag is obvious immediately instead of as a pull failure later. */
     static String containerSummary(params) {
-        Containers.gpuTools(params).collect { "${it}=${Containers.image(it, params)}" }.join(', ')
+        Components.summary(params)
     }
 }

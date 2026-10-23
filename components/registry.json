@@ -1,0 +1,109 @@
+{
+  "schema": 2,
+  "_comment": [
+    "Component registry: rocbio is a TOOLKIT, not a monolith.",
+    "",
+    "Every accelerated component lives in its own repo with its own release",
+    "cadence and its own published container. rocbio does NOT rebuild them - it",
+    "pins and consumes the images those repos publish. That means:",
+    "",
+    "  * an end user can `docker run` any component directly, with no Nextflow;",
+    "  * the integration layer and standalone use are the SAME artefact, so a",
+    "    bug reproduced one way reproduces the other;",
+    "  * a component release is picked up by bumping one line here.",
+    "",
+    "rocbio's task helpers (rocm-exec, rocm-preflight) are injected into every",
+    "task from bin/ by Nextflow, so upstream images need no rocbio-specific",
+    "layer and stay usable on their own.",
+    "",
+    "GPU images are arch-tagged because ROCm code objects are not portable",
+    "across gfx targets. Pin `digest` for reproducible/regulated runs; `tag`",
+    "is the convenience path."
+  ],
+
+  "rocm": "7.2.3",
+  "default_arch": "gfx950",
+  "supported_archs": ["gfx942", "gfx950"],
+
+  "components": {
+    "minimap2": {
+      "gpu": true,
+      "arch_tagged": true,
+      "image": "ghcr.io/amd-aioss/minimap2",
+      "tag": "2.28-rocm7.2.3",
+      "digest": null,
+      "repo": "https://github.com/AMD-AIOSS/minimap2",
+      "branch": "amd-integration",
+      "role": "Long-read aligner; HIP-accelerated chaining and alignment",
+      "provides": ["minimap2"],
+      "standalone": "minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam",
+      "docs": "https://github.com/AMD-AIOSS/minimap2/blob/amd-integration/USAGE.md"
+    },
+    "minibwa": {
+      "gpu": true,
+      "arch_tagged": true,
+      "image": "ghcr.io/amd-aioss/minibwa",
+      "tag": "0.3-rocm7.2.3",
+      "digest": null,
+      "repo": "https://github.com/AMD-AIOSS/miniBWA",
+      "branch": "amd-integration-0.3",
+      "role": "Short-read aligner (bwa-mem successor)",
+      "provides": ["minibwa"],
+      "standalone": "minibwa index ref.fa && minibwa map -t8 ref.fa r1.fq r2.fq > aln.sam",
+      "docs": "https://github.com/AMD-AIOSS/miniBWA"
+    },
+    "clair3": {
+      "gpu": true,
+      "arch_tagged": true,
+      "image": "ghcr.io/amd-aioss/clair3",
+      "tag": "2.0.3-rocm7.2.3",
+      "digest": null,
+      "repo": "https://github.com/AMD-AIOSS/Clair3",
+      "branch": "main",
+      "role": "Long-read germline small-variant caller (PyTorch-ROCm)",
+      "provides": ["run_clair3.sh", "run_clair3.py"],
+      "model_dir": "/opt/models",
+      "standalone": "run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --model_path=/opt/models/r1041_e82_400bps_sup_v520 --output=out --use_gpu",
+      "docs": "https://github.com/AMD-AIOSS/Clair3/blob/main/docs/gpu_quick_start.md"
+    },
+    "deepvariant": {
+      "gpu": true,
+      "arch_tagged": true,
+      "image": "ghcr.io/amd-aioss/deepvariant",
+      "tag": "1.10.0-rocm7.2.3",
+      "digest": null,
+      "repo": "https://github.com/AMD-AIOSS/deepvariant",
+      "branch": "amd-integration",
+      "role": "Short-read / HiFi / ONT germline caller (TensorFlow-ROCm)",
+      "provides": ["/opt/deepvariant/bin/run_deepvariant"],
+      "standalone": "/opt/deepvariant/bin/run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
+      "docs": "https://github.com/AMD-AIOSS/deepvariant"
+    },
+    "samtools": {
+      "gpu": false,
+      "arch_tagged": false,
+      "image": "quay.io/biocontainers/samtools",
+      "tag": "1.21--h50ea8bc_0",
+      "digest": null,
+      "repo": "https://github.com/samtools/samtools",
+      "role": "BAM/CRAM staging: faidx, sort, markdup, index, stats",
+      "provides": ["samtools"],
+      "standalone": "samtools sort -@8 -o sorted.bam in.bam",
+      "docs": "http://www.htslib.org/doc/samtools.html",
+      "note": "Upstream biocontainer, deliberately not an AMD build - these stages are CPU-bound today. See docs/architecture.md, 'the rocbam gap'."
+    },
+    "happy": {
+      "gpu": false,
+      "arch_tagged": false,
+      "image": "jmcdani20/hap.py",
+      "tag": "v0.3.12",
+      "digest": null,
+      "repo": "https://github.com/Illumina/hap.py",
+      "role": "Variant concordance against a truth set (the accuracy gate)",
+      "provides": ["hap.py", "rtg"],
+      "standalone": "hap.py truth.vcf.gz query.vcf.gz -f conf.bed -r ref.fa -o happy --engine vcfeval",
+      "docs": "https://github.com/Illumina/hap.py",
+      "note": "Vendor-neutral by design: concordance numbers produced on vendor-accelerated tooling are not credible."
+    }
+  }
+}

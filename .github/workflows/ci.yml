@@ -28,9 +28,9 @@ jobs:
           sudo mv nextflow /usr/local/bin/
       - name: Lint
         run: |
-          python3 -c "import json;json.load(open('containers/manifest.json'))"
-          bash -n bin/rocm-exec
-          python3 -m py_compile bin/rocm-preflight rocbio tests/gen_testdata.py
+          python3 -c "import json;json.load(open('components/registry.json'))"
+          bash -n bin/rocm-exec bin/rocm-preflight
+          python3 -m py_compile rocbio tests/gen_testdata.py
           nextflow -quiet run . --help -profile test
 
   stub:
@@ -82,7 +82,7 @@ jobs:
         run: make testdata
       - name: Long-read lane on GPU
         run: |
-          ARCH=$(python3 -c "import json;print(json.load(open('preflight.json'))['archs'][0])")
+          ARCH=$(sed -n 's/.*"archs": \["\([^"]*\)".*/\1/p' preflight.json)
           .tools/bin/nextflow run . -profile test,gpu_ci,docker,local \
             --pipeline germline_lr --gfx_arch "$ARCH" -ansi-log false
         env:

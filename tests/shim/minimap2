@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Test shim standing in for minimap2 so the long-read lane can be exercised
+# end-to-end with real samtools on a host that has no minimap2 build.
+# Not part of the pipeline; used only by tests/validate_lane.sh.
+set -euo pipefail
+
+echo "[shim] argv: $*" >&2
+echo "[shim] ROCR_VISIBLE_DEVICES=${ROCR_VISIBLE_DEVICES:-unset}" >&2
+
+if [[ "$*" == *"--version"* ]]; then echo "2.28-shim"; exit 0; fi
+
+# index mode: minimap2 ... -d out.mmi ref.fa
+for ((i = 1; i <= $#; i++)); do
+    if [[ "${!i}" == "-d" ]]; then
+        j=$((i + 1)); out="${!j}"
+        echo "shim-index" > "$out"
+        exit 0
+    fi
+done
+
+# align mode: emit a small valid SAM for the synthetic chr20
+rg_id="none"
+for ((i = 1; i <= $#; i++)); do
+    if [[ "${!i}" == "-R" ]]; then
+        j=$((i + 1))
+        rg_line="${!j}"
+        rg_id=$(sed -n 's/.*ID:\([^\\]*\).*/\1/p' <<<"$rg_line")
+    fi
+done
+
+echo -e "@HD\tVN:1.6\tSO:unsorted"
+echo -e "@SQ\tSN:chr20\tLN:200000"
+[[ "$rg_id" != "none" ]] && echo -e "@RG\tID:${rg_id}\tSM:${rg_id}\tPL:ONT"
+echo -e "@PG\tID:minimap2\tPN:minimap2\tVN:2.28-shim"
+
+for i in $(seq 1 200); do
+    pos=$(( (i * 937) % 190000 + 1 ))
+    seq="ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTAC"
+    qual="IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+    rg=""
+    [[ "$rg_id" != "none" ]] && rg=$'\t'"RG:Z:${rg_id}"
+    printf "lr%d\t0\tchr20\t%d\t60\t50M\t*\t0\t0\t%s\t%s\tNM:i:0%s\n" "$i" "$pos" "$seq" "$qual" "$rg"
+done

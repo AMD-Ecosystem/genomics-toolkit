@@ -3,7 +3,7 @@ process MINIBWA_INDEX {
     label 'process_high_memory'
     label 'process_medium'
 
-    container { Containers.image('minibwa', params) }
+    container { Components.image('minibwa', params) }
 
     input:
     path fasta

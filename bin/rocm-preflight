@@ -1,171 +1,127 @@
-#!/usr/bin/env python3
-"""
-rocm-preflight - prove an AMD Instinct GPU is present and usable *inside the
-task sandbox* before a pipeline burns hours on a silently-CPU fallback.
+#!/usr/bin/env bash
+#
+# rocm-preflight - prove an AMD Instinct GPU is usable *inside the task sandbox*
+# before a pipeline burns hours on a silent CPU fallback.
+#
+# Dependency-free on purpose. rocbio consumes upstream component images
+# unmodified, so this helper may land in a minimal biocontainer with no python,
+# no ROCm userspace and no coreutils extras. Everything here is bash + awk,
+# reading KFD sysfs directly; rocminfo is used only to enrich the device name
+# when it happens to be present.
+#
+#   rocm-preflight --strict --expect gfx942,gfx950 --out rocm_preflight.json
+#
+set -euo pipefail
 
-Emits a JSON report and, with --strict, exits non-zero when:
-  * no GPU agent is visible, or
-  * the visible arch is not in the --expect allow-list.
+EXPECT=""
+STRICT=0
+OUT="rocm_preflight.json"
+NODES=/sys/class/kfd/kfd/topology/nodes
 
-Deliberately dependency-free (stdlib only) so it runs in every image we ship,
-and falls back from `rocminfo` to raw KFD sysfs when ROCm userspace is absent.
-"""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --expect) EXPECT="${2:-}"; shift 2 ;;
+        --strict) STRICT=1; shift ;;
+        --out)    OUT="${2:-}";    shift 2 ;;
+        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+        *) echo "rocm-preflight: unknown option '$1'" >&2; exit 2 ;;
+    esac
+done
 
-from __future__ import annotations
+# gfx_target_version is major*10000 + minor*100 + step, with minor/step in hex
+decode_gfx() {
+    local v="$1"
+    [[ "$v" =~ ^[0-9]+$ ]] || { echo "unknown"; return; }
+    printf 'gfx%d%x%x\n' "$((v / 10000))" "$(((v / 100) % 100))" "$((v % 100))"
+}
 
-import argparse
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-from pathlib import Path
+rocm_version() {
+    for f in /opt/rocm/.info/version /opt/rocm/.info/version-dev; do
+        [[ -r "$f" ]] && { tr -d '\n' < "$f"; return; }
+    done
+    echo ""
+}
 
-KFD_NODES = Path("/sys/class/kfd/kfd/topology/nodes")
+# Marketing names in ROCr agent order, when rocminfo exists
+declare -a MARKET=()
+if command -v rocminfo >/dev/null 2>&1; then
+    while IFS= read -r line; do MARKET+=("$line"); done < <(
+        rocminfo 2>/dev/null | awk '
+            /^ *Name: *gfx/      { isgpu = 1 }
+            /^ *Marketing Name:/ { sub(/^ *Marketing Name: */, ""); sub(/ +$/, ""); last = $0 }
+            /^ *Device Type: *GPU/ { print last }
+        ' || true
+    )
+fi
 
-# gfx_target_version in sysfs is encoded as major*10000 + minor*100 + step
-def _decode_gfx(version: int) -> str:
-    major, minor, step = version // 10000, (version // 100) % 100, version % 100
-    return f"gfx{major}{minor:x}{step:x}"
+# Optional upstream filter (device plugin, SLURM, rocm-exec)
+FILTER="${ROCR_VISIBLE_DEVICES:-${HIP_VISIBLE_DEVICES:-}}"
 
+declare -a IDX=() ARCH=() NAME=() KFD=()
+n=0
+if [[ -d "$NODES" ]]; then
+    while IFS= read -r props; do
+        simd=$(awk '/^simd_count/ {print $2; exit}' "$props" 2>/dev/null || echo 0)
+        [[ "${simd:-0}" -gt 0 ]] || continue
+        node=$(basename "$(dirname "$props")")
+        gfxv=$(awk '/^gfx_target_version/ {print $2; exit}' "$props" 2>/dev/null || echo 0)
 
-def _read_props(node: Path) -> dict:
-    props = {}
-    try:
-        for line in (node / "properties").read_text().splitlines():
-            parts = line.split()
-            if len(parts) == 2:
-                try:
-                    props[parts[0]] = int(parts[1])
-                except ValueError:
-                    props[parts[0]] = parts[1]
-    except OSError:
-        pass
-    return props
+        if [[ -n "$FILTER" ]] && ! grep -qw "$n" <<<"${FILTER//,/ }"; then
+            n=$((n + 1)); continue
+        fi
 
+        nm="${MARKET[$n]:-}"
+        [[ -z "$nm" && -r "$(dirname "$props")/name" ]] && nm=$(tr -d '\n' < "$(dirname "$props")/name")
 
-def from_sysfs() -> list[dict]:
-    agents = []
-    if not KFD_NODES.is_dir():
-        return agents
-    for node in sorted(KFD_NODES.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0):
-        props = _read_props(node)
-        if props.get("simd_count", 0) <= 0:
-            continue  # CPU agent
-        name = ""
-        try:
-            name = (node / "name").read_text().strip()
-        except OSError:
-            pass
-        agents.append(
-            {
-                "index": len(agents),
-                "kfd_node": node.name,
-                "arch": _decode_gfx(int(props.get("gfx_target_version", 0))),
-                "name": name,
-                "simd_count": props.get("simd_count"),
-                "vram_mb": None,
-                "source": "sysfs",
-            }
-        )
-    return agents
+        IDX+=("$n"); ARCH+=("$(decode_gfx "$gfxv")"); NAME+=("$nm"); KFD+=("$node")
+        n=$((n + 1))
+    done < <(find "$NODES" -mindepth 2 -maxdepth 2 -name properties 2>/dev/null | sort -V)
+fi
 
+COUNT=${#IDX[@]}
+ARCHS=$(printf '%s\n' ${ARCH[@]+"${ARCH[@]}"} | sort -u | paste -sd, - 2>/dev/null || echo "")
 
-def from_rocminfo() -> list[dict]:
-    if not shutil.which("rocminfo"):
-        return []
-    try:
-        out = subprocess.run(
-            ["rocminfo"], capture_output=True, text=True, timeout=60, check=False
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
+PROBLEMS=()
+[[ $COUNT -eq 0 ]] && PROBLEMS+=("no AMD GPU agent is visible inside this task sandbox")
+if [[ -n "$EXPECT" && -n "$ARCHS" ]]; then
+    hit=0
+    for a in ${ARCHS//,/ }; do
+        for e in ${EXPECT//,/ }; do [[ "$a" == "$e" ]] && hit=1; done
+    done
+    [[ $hit -eq 0 ]] && PROBLEMS+=("visible arch [$ARCHS] not in allow-list [$EXPECT]")
+fi
+[[ "$ARCHS" == *,* ]] && PROBLEMS+=("heterogeneous archs in one sandbox: $ARCHS")
 
-    agents, current = [], None
-    for line in out.splitlines():
-        s = line.strip()
-        if s.startswith("Agent "):
-            current = {"index": None, "arch": None, "name": None, "type": None, "source": "rocminfo"}
-            agents.append(current)
-        elif current is None:
-            continue
-        elif s.startswith("Marketing Name:"):
-            current["name"] = s.split(":", 1)[1].strip()
-        elif s.startswith("Device Type:"):
-            current["type"] = s.split(":", 1)[1].strip()
-        elif m := re.match(r"^Name:\s+(gfx[0-9a-z]+)$", s):
-            current["arch"] = m.group(1)
+json_arr() { # quote+join
+    local first=1 x
+    printf '['
+    for x in "$@"; do [[ $first -eq 1 ]] && first=0 || printf ', '; printf '"%s"' "$x"; done
+    printf ']'
+}
 
-    gpus = [a for a in agents if a.get("type") == "GPU"]
-    for i, a in enumerate(gpus):
-        a["index"] = i
-    return gpus
+{
+    printf '{\n'
+    printf '  "ok": %s,\n'           "$([[ ${#PROBLEMS[@]} -eq 0 ]] && echo true || echo false)"
+    printf '  "problems": %s,\n'     "$(json_arr ${PROBLEMS[@]+"${PROBLEMS[@]}"})"
+    printf '  "gpu_count": %d,\n'    "$COUNT"
+    printf '  "archs": %s,\n'        "$(json_arr ${ARCH[@]+"${ARCH[@]}"} | tr ' ' '\n' | sort -u | paste -sd' ' -)"
+    printf '  "rocm_version": "%s",\n' "$(rocm_version)"
+    printf '  "visible_filter": "%s",\n' "$FILTER"
+    printf '  "hostname": "%s",\n'   "$(hostname 2>/dev/null || cat /etc/hostname 2>/dev/null || echo unknown)"
+    printf '  "agents": [\n'
+    for i in $(seq 0 $((COUNT - 1))); do
+        [[ $i -gt 0 ]] && printf ',\n'
+        printf '    {"index": %d, "kfd_node": "%s", "arch": "%s", "name": "%s"}' \
+            "${IDX[$i]}" "${KFD[$i]}" "${ARCH[$i]}" "${NAME[$i]}"
+    done
+    [[ $COUNT -gt 0 ]] && printf '\n'
+    printf '  ]\n}\n'
+} > "$OUT"
 
+cat "$OUT"
 
-def rocm_version() -> str | None:
-    for p in ("/opt/rocm/.info/version", "/opt/rocm/.info/version-dev"):
-        try:
-            return Path(p).read_text().strip()
-        except OSError:
-            continue
-    return None
-
-
-def visible_filter() -> list[int] | None:
-    raw = os.environ.get("ROCR_VISIBLE_DEVICES") or os.environ.get("HIP_VISIBLE_DEVICES")
-    if not raw:
-        return None
-    try:
-        return [int(x) for x in raw.split(",") if x.strip() != ""]
-    except ValueError:
-        return None
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--expect", help="comma-separated allowed gfx archs, e.g. gfx942,gfx950")
-    ap.add_argument("--strict", action="store_true", help="exit non-zero on failure")
-    ap.add_argument("--out", default="rocm_preflight.json")
-    args = ap.parse_args()
-
-    agents = from_rocminfo() or from_sysfs()
-    sel = visible_filter()
-    if sel is not None:
-        agents = [a for a in agents if a["index"] in sel] or agents
-
-    archs = sorted({a["arch"] for a in agents if a.get("arch")})
-    expected = [a.strip() for a in args.expect.split(",")] if args.expect else []
-
-    problems = []
-    if not agents:
-        problems.append("no AMD GPU agent is visible inside this task sandbox")
-    if expected and archs and not set(archs) & set(expected):
-        problems.append(f"visible arch {archs} not in allow-list {expected}")
-    if len({a["arch"] for a in agents}) > 1:
-        problems.append(f"heterogeneous archs in one sandbox: {archs}")
-
-    report = {
-        "ok": not problems,
-        "problems": problems,
-        "gpu_count": len(agents),
-        "archs": archs,
-        "rocm_version": rocm_version(),
-        "visible_filter": os.environ.get("ROCR_VISIBLE_DEVICES"),
-        "hostname": os.uname().nodename,
-        "agents": agents,
-    }
-
-    Path(args.out).write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps(report, indent=2))
-
-    if problems:
-        for p in problems:
-            print(f"rocm-preflight: {p}", file=sys.stderr)
-        if args.strict:
-            return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+if [[ ${#PROBLEMS[@]} -gt 0 ]]; then
+    for p in "${PROBLEMS[@]}"; do echo "rocm-preflight: $p" >&2; done
+    [[ $STRICT -eq 1 ]] && exit 1
+fi
+exit 0

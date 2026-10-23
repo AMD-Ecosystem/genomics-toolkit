@@ -3,7 +3,7 @@ process MINIBWA_MAP {
     label 'process_high'
     label 'gpu'
 
-    container { Containers.image('minibwa', params) }
+    container { Components.image('minibwa', params) }
 
     input:
     tuple val(meta), path(reads)

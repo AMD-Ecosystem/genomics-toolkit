@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """
-rocbio - single-command front end for the ROCm genomics pipelines.
+rocbio - toolkit front end for the ROCm genomics components.
 
-This is deliberately thin: it detects the local ROCm topology, turns a short
-command line into a `nextflow run` invocation, and gets out of the way. All
-scheduling, retry, provenance and resumability stay in Nextflow rather than
-being reimplemented in a monolithic launcher.
+rocbio is an INTEGRATION LAYER, not a monolith. Every accelerated component
+(minimap2, miniBWA, Clair3, DeepVariant) lives in its own repo and publishes its
+own container. You can use any of them directly:
+
+    rocbio components info minimap2
+    rocbio components run  minimap2 -- -ax map-ont ref.fa reads.fq.gz
+
+...or let rocbio wire them into a pipeline:
 
     rocbio doctor
     rocbio germline-lr --input samples.csv --fasta GRCh38.fa
     rocbio germline-sr --input samples.csv --fasta GRCh38.fa --profile singularity,slurm
-    rocbio containers build minimap2 clair3 --arch gfx942
+
+Both paths run the SAME image, so a result reproduced one way reproduces the
+other. Scheduling, retry, provenance and resumability stay in Nextflow.
 """
 
 from __future__ import annotations
@@ -24,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST = ROOT / "containers" / "manifest.json"
+REGISTRY = ROOT / "components" / "registry.json"
 KFD_NODES = Path("/sys/class/kfd/kfd/topology/nodes")
 
 PIPELINES = {
@@ -93,8 +99,22 @@ def rocm_version() -> str | None:
     return None
 
 
-def manifest() -> dict:
-    return json.loads(MANIFEST.read_text())
+def registry() -> dict:
+    return json.loads(REGISTRY.read_text())
+
+
+def resolve_image(name: str, reg: dict, arch: str, mirror: str | None = None) -> str:
+    c = reg["components"][name]
+    path = c["image"]
+    if mirror:
+        head = path.split("/")[0]
+        if "." in head or ":" in head:
+            path = path[len(head) + 1 :]
+        path = f"{mirror}/{path}"
+    if c.get("digest"):
+        return f"{path}@{c['digest']}"
+    tag = f"{c['tag']}-{arch}" if c.get("arch_tagged") else c["tag"]
+    return f"{path}:{tag}"
 
 
 def nextflow_bin() -> str:
@@ -120,13 +140,13 @@ def nextflow_env() -> dict:
 # ----------------------------------------------------------------------- doctor
 def cmd_doctor(args: argparse.Namespace) -> int:
     gpus = detect_gpus()
-    m = manifest()
+    reg = registry()
     archs = sorted({g["arch"] for g in gpus})
 
     checks = [
         ("ROCm userspace", rocm_version() or "NOT FOUND", rocm_version() is not None),
         ("GPUs visible", str(len(gpus)), len(gpus) > 0),
-        ("GPU arch", ", ".join(archs) or "none", bool(set(archs) & set(m["supported_archs"]))),
+        ("GPU arch", ", ".join(archs) or "none", bool(set(archs) & set(reg["supported_archs"]))),
         ("java", shutil.which("java") or "NOT FOUND", shutil.which("java") is not None),
         ("nextflow", shutil.which("nextflow") or str(ROOT / ".tools/bin/nextflow"),
          (ROOT / ".tools/bin/nextflow").is_file() or shutil.which("nextflow") is not None),
@@ -136,7 +156,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ]
 
     width = max(len(c[0]) for c in checks)
-    print(f"\nrocbio doctor  (manifest: ROCm {m['rocm']}, supported {', '.join(m['supported_archs'])})\n")
+    print(f"\nrocbio doctor  (registry: ROCm {reg['rocm']}, supported {', '.join(reg['supported_archs'])})\n")
     for name, value, ok in checks:
         print(f"  [{'ok' if ok else '--'}] {name.ljust(width)}  {value}")
 
@@ -151,10 +171,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"    --gpu_maxforks {max(1, len(gpus))}")
     print()
 
-    unsupported = set(archs) - set(m["supported_archs"])
+    unsupported = set(archs) - set(reg["supported_archs"])
     if unsupported:
-        print(f"  warning: {', '.join(unsupported)} is not in the manifest's supported_archs;")
-        print(f"           container images for it must be built with `rocbio containers build --arch <arch>`\n")
+        print(f"  warning: {', '.join(unsupported)} is not in the registry's supported_archs.")
+        print(f"           Ask the component repos to publish a {sorted(unsupported)[0]} release,")
+        print(f"           or pin one with --component_image_<name>.\n")
     return 0 if gpus else 1
 
 
@@ -209,57 +230,97 @@ def cmd_run(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
 
 
-# ------------------------------------------------------------------- containers
-def cmd_containers(args: argparse.Namespace) -> int:
-    m = manifest()
-    arch = args.arch or m["default_arch"]
-    registry = args.registry or m["registry"]
+# ------------------------------------------------------------------- components
+def cmd_components(args: argparse.Namespace) -> int:
+    reg = registry()
+    arch = args.arch or reg["default_arch"]
+    mirror = getattr(args, "mirror", None)
+    override = getattr(args, "image", None)
+    comps = reg["components"]
 
-    def ref(tool: str) -> str:
-        spec = m["images"][tool]
-        tag = f"{spec['tag']}-rocm{m['rocm']}-{arch}" if spec["gpu"] else spec["tag"]
-        return f"{registry}:{tag}"
-
-    tools = args.tools or list(m["images"])
-    unknown = set(tools) - set(m["images"])
+    names = args.names or list(comps)
+    unknown = set(names) - set(comps)
     if unknown:
-        sys.exit(f"rocbio: unknown image(s): {', '.join(sorted(unknown))}")
+        sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
 
     if args.action == "list":
-        for t in tools:
-            spec = m["images"][t]
-            print(f"{t:<14} {'GPU' if spec['gpu'] else 'cpu':<4} {ref(t)}")
+        print(f"\ncomponents  (ROCm {reg['rocm']}, arch {arch})\n")
+        for n in names:
+            c = comps[n]
+            print(f"  {n:<13} {'GPU' if c['gpu'] else 'cpu':<4} {resolve_image(n, reg, arch, mirror)}")
+            print(f"  {'':<13} {'':<4} {c['role']}")
+        print("\n  Each component is usable on its own: rocbio components info <name>\n")
         return 0
 
-    # base must exist before anything that FROMs it
-    ordered = (["base"] if "base" in tools else []) + [t for t in tools if t != "base"]
+    if args.action == "info":
+        for n in names:
+            c = comps[n]
+            image = resolve_image(n, reg, arch, mirror)
+            print(f"\n{'=' * 70}\n{n}  -  {c['role']}\n{'=' * 70}")
+            print(f"  repo      {c['repo']}" + (f"  ({c['branch']})" if c.get("branch") else ""))
+            print(f"  image     {image}")
+            print(f"  pinned    {'digest' if c.get('digest') else 'tag'}")
+            print(f"  provides  {', '.join(c['provides'])}")
+            print(f"  docs      {c['docs']}")
+            if c.get("note"):
+                print(f"  note      {c['note']}")
+            print("\n  standalone (no Nextflow):")
+            print(f"    {' '.join(_run_prefix(image, c['gpu']))} \\")
+            print(f"      {c['standalone']}")
+            print("\n  inside a rocbio pipeline:")
+            print(f"    --component_image_{n} {image}\n")
+        return 0
 
-    for tool in ordered:
-        spec = m["images"][tool]
-        image = ref(tool)
-        if args.action == "pull":
-            rc = subprocess.call(["docker", "pull", image])
-        elif args.action == "push":
-            rc = subprocess.call(["docker", "push", image])
-        else:
-            build = [
-                "docker", "build",
-                "-f", str(ROOT / spec["dockerfile"]),
-                "-t", image,
-                "--build-arg", f"GFX_ARCH={arch}",
-                "--build-arg", f"ROCM_VERSION={m['rocm']}",
-                "--build-arg", f"ROCBIO_BASE={ref('base')}",
-            ]
-            if args.gh_token_file:
-                build += ["--secret", f"id=gh_token,src={args.gh_token_file}"]
-            if args.no_cache:
-                build += ["--no-cache"]
-            build += [str(ROOT / spec.get("context", "."))]
-            print("rocbio:", " ".join(build), flush=True)
-            rc = 0 if args.dry_run else subprocess.call(build, cwd=ROOT)
-        if rc != 0:
-            return rc
-    return 0
+    if args.action == "pull":
+        for n in names:
+            image = resolve_image(n, reg, arch, mirror)
+            print(f"rocbio: pulling {image}", flush=True)
+            rc = 0 if args.dry_run else subprocess.call(["docker", "pull", image])
+            if rc != 0:
+                return rc
+        return 0
+
+    if args.action == "run":
+        if len(names) != 1:
+            sys.exit("rocbio: `components run` takes exactly one component name")
+        c = comps[names[0]]
+        image = override or resolve_image(names[0], reg, arch, mirror)
+        cmd = _run_prefix(image, c["gpu"]) + args.passthrough
+        print("rocbio:", " ".join(cmd), flush=True)
+        return 0 if args.dry_run else subprocess.call(cmd)
+
+    return 1
+
+
+def _device_gids() -> list[int]:
+    """GIDs of the ROCm device nodes. `--group-add=render` resolves the name
+    against the container's /etc/group, which upstream images usually lack."""
+    gids, nodes = set(), [Path("/dev/kfd")]
+    dri = Path("/dev/dri")
+    if dri.is_dir():
+        nodes += sorted(dri.glob("renderD*"))
+    for n in nodes:
+        try:
+            gids.add(n.stat().st_gid)
+        except OSError:
+            pass
+    return sorted(gids)
+
+
+def _run_prefix(image: str, gpu: bool) -> list[str]:
+    """docker run flags for standalone component use, mirroring conf/rocm.config."""
+    cwd = Path.cwd().resolve()
+    cmd = ["docker", "run", "--rm", "-it", "-v", f"{cwd}:{cwd}", "-w", str(cwd)]
+    if gpu:
+        cmd += ["--device=/dev/kfd", "--device=/dev/dri", "--ipc=host",
+                "--security-opt", "seccomp=unconfined"]
+        cmd += [f"--group-add={g}" for g in _device_gids()]
+    # rocbio's task helpers work in unmodified upstream images because they are
+    # mounted in, not baked in - the same mechanism Nextflow uses for bin/
+    cmd += ["-v", f"{ROOT / 'bin'}:/opt/rocbio-bin",
+            "-e", "PATH=/opt/rocbio-bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin"]
+    cmd += [image]
+    return cmd
 
 
 # ------------------------------------------------------------------------- main
@@ -289,24 +350,28 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("-resume", "--resume", action="store_true")
         sp.add_argument("--stub", action="store_true", help="dry-run the DAG with stub tasks")
         sp.add_argument("--dry-run", action="store_true", help="print the nextflow command only")
-        sp.add_argument("passthrough", nargs="*", help="extra args forwarded to nextflow")
         sp.set_defaults(func=cmd_run)
 
-    c = sub.add_parser("containers", help="build / pull / push / list container images")
-    c.add_argument("action", choices=["build", "pull", "push", "list"])
-    c.add_argument("tools", nargs="*", help="image names (default: all)")
-    c.add_argument("--arch", help="target gfx arch (default: manifest default_arch)")
-    c.add_argument("--registry")
-    c.add_argument("--gh-token-file", help="file containing a GitHub PAT for private source repos")
-    c.add_argument("--no-cache", action="store_true")
+    c = sub.add_parser("components", help="list / inspect / pull / run individual components")
+    c.add_argument("action", choices=["list", "info", "pull", "run"])
+    c.add_argument("names", nargs="*", help="component names (default: all)")
+    c.add_argument("--arch", help="target gfx arch (default: registry default_arch)")
+    c.add_argument("--mirror", help="rewrite the registry host, e.g. for an air-gapped mirror")
+    c.add_argument("--image", help="ad-hoc image override for `run` (e.g. a local dev build)")
     c.add_argument("--dry-run", action="store_true")
-    c.set_defaults(func=cmd_containers)
+    c.set_defaults(func=cmd_components)
 
     return p
 
 
 def main() -> int:
-    args = build_parser().parse_args()
+    # everything after a bare `--` goes to the component / to nextflow verbatim
+    argv, extra = sys.argv[1:], []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, extra = argv[:i], argv[i + 1 :]
+    args = build_parser().parse_args(argv)
+    args.passthrough = extra
     return args.func(args)
 
 

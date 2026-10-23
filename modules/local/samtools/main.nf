@@ -11,7 +11,7 @@ process SAMTOOLS_FAIDX {
     tag { fasta.name }
     label 'process_single'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     path fasta
@@ -38,7 +38,7 @@ process SAMTOOLS_SORT {
     tag { meta.id }
     label 'process_medium'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     tuple val(meta), path(bam)
@@ -72,7 +72,7 @@ process SAMTOOLS_MARKDUP {
     tag { meta.id }
     label 'process_medium'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     tuple val(meta), path(bam)
@@ -106,7 +106,7 @@ process SAMTOOLS_INDEX {
     tag { meta.id }
     label 'process_low'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     tuple val(meta), path(bam)
@@ -133,7 +133,7 @@ process SAMTOOLS_STATS {
     tag { meta.id }
     label 'process_low'
 
-    container { Containers.image('base', params) }
+    container { Components.image('samtools', params) }
 
     input:
     tuple val(meta), path(bam), path(bai)
