@@ -1,35 +1,50 @@
 # rocbio
 
-A **toolkit** for GPU-accelerated genomics on **AMD Instinct** (ROCm) — an open,
-composable alternative to NVIDIA Parabricks.
+A **self-contained container** for GPU-accelerated genomics on **AMD Instinct**
+(ROCm) — an open alternative to NVIDIA Parabricks.
 
-Parabricks is a closed monolith: one binary, one CLI, one vendor. rocbio is the
-opposite. Every accelerated component lives in **its own repo with its own
-container release**, and stays independently usable:
+One image. Every component installed. Use a tool on its own, or run an
+integrated pipeline over the same binaries:
 
-| Component | Repo | Role |
+```bash
+# individual component - no Nextflow, no orchestration
+docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
+    minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam
+
+docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
+    run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --use_gpu --output=out
+
+# integrated pipeline - same image, same binaries
+docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
+    rocbio germline-lr --input samples.csv --fasta GRCh38.fa --outdir results
+```
+
+There is exactly one artefact to pull, validate, sign and ship — and a result
+reproduced one way reproduces the other, because it is the same binary either
+way.
+
+## What is inside
+
+| Component | Source repo | Role |
 |---|---|---|
 | `minimap2` | [AMD-AIOSS/minimap2](https://github.com/AMD-AIOSS/minimap2) | long-read aligner, HIP chain + align |
 | `minibwa` | [AMD-AIOSS/miniBWA](https://github.com/AMD-AIOSS/miniBWA) | short-read aligner |
 | `clair3` | [AMD-AIOSS/Clair3](https://github.com/AMD-AIOSS/Clair3) | long-read caller (PyTorch-ROCm) |
 | `deepvariant` | [AMD-AIOSS/deepvariant](https://github.com/AMD-AIOSS/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
-| `samtools` | upstream biocontainer | BAM staging |
-| `happy` | upstream Illumina | accuracy gate |
+| `samtools` | upstream | BAM staging |
+| `happy` | Illumina | accuracy gate |
+| Nextflow + pipelines | this repo | the integration layer |
 
-This repo is the **integration layer**: it pins which component releases to use,
-wires them into pipelines, and adds GPU device binding and a preflight check.
-It does **not** rebuild component images.
+Components are **not built here**. Each is `COPY --from`'d out of the image that
+its own repo publishes, so component repos keep their own release cadence while
+the end user still gets a single artefact. Upgrading a component is a one-line
+change in [`components/registry.json`](components/registry.json) plus a rebuild.
 
+```bash
+rocbio components list            # what is installed
+rocbio components info clair3     # repo, provenance, how to run it alone
+rocbio components verify          # assert every component is callable
 ```
-                 use a component directly              use the integration layer
-                 ─────────────────────────              ─────────────────────────
-  rocbio components run minimap2 -- ...        rocbio germline-lr --input s.csv
-                      │                                       │
-                      └──────────► SAME IMAGE ◄───────────────┘
-```
-
-Because both paths run the identical artefact, a result reproduced one way
-reproduces the other.
 
 ```
 FASTQ ──► minimap2-GPU ──► sort ────────────► Clair3-ROCm      ──► VCF  (long read)
@@ -37,27 +52,30 @@ FASTQ ──► minibwa      ──► sort/markdup ────► DeepVariant-
                                                    └──► hap.py vs GIAB ──► F1 gate
 ```
 
-## Quick start
+## Building the image
+
+```bash
+make image                # full: components + integration layer
+make image-integration    # integration layer only; no component images needed
+make image-shell          # interactive shell with GPUs passed through
+```
+
+`--target integration` exists so CI can build and test the orchestration on
+every PR without access to the component images. BuildKit prunes the component
+stages, so they are not even pulled.
+
+## Developing without the image
 
 ```bash
 make tools        # local JDK 17 + Nextflow, no sudo
 make doctor       # what ROCm/GPU/container tooling is available here
 make testdata     # synthetic 200 kb reference + reads
-make stub         # run the whole DAG with stub tasks (no GPU, no containers)
+make stub         # run the whole DAG with stub tasks
 ```
 
-Real run:
-
-```bash
-./rocbio germline-lr \
-    --input  samples.csv \
-    --fasta  GRCh38.fa \
-    --outdir results
-```
-
-`rocbio` detects the GPU count and `gfx` arch, resolves the matching component
-images, and hands off to Nextflow. Everything it does is printed as a plain
-`nextflow run ...` command line, so you can drop the wrapper at any time.
+Inside the image, pipelines default to `-profile native,local`: everything is
+already on PATH, so there are no nested containers. Outside, they default to
+`-profile docker,local` and every process runs the same rocbio image.
 
 ## Samplesheet
 
@@ -84,40 +102,20 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
     --slurm_gpu_partition mi300 --gpus_per_task 1
 ```
 
-## Components
-
-[`components/registry.json`](components/registry.json) is the single source of
-truth for which component release the integration layer uses, shared by Nextflow
-(`lib/Components.groovy`) and the CLI. GPU images are arch-tagged because ROCm
-code objects are not portable across `gfx` targets:
-
-```
-ghcr.io/amd-aioss/clair3:2.0.3-rocm7.2.3-gfx950
-```
-
-```bash
-./rocbio components list                 # what will be used, for this arch
-./rocbio components info clair3          # repo, image, docs, standalone command
-./rocbio components pull --arch gfx942   # prefetch
-./rocbio components run minimap2 -- -ax map-ont ref.fa reads.fq.gz > aln.sam
-```
-
-Upgrading a component is a one-line change to `tag` (or `digest`) in the
-registry. Set `digest` for regulated or reproducible runs; `tag` is the
-convenience path.
-
-**Component images need no rocbio-specific layer.** The task helpers
-(`rocm-exec`, `rocm-preflight`) are bash-only and mounted in at runtime — by
-Nextflow for pipeline tasks, by `-v` for `components run`. Verified working
-inside a stock biocontainer with no python and no ROCm userspace.
-
-### Overrides
+## Overrides
 
 | Flag | Purpose |
 |---|---|
-| `--component_image_<name> <ref>` | pin one component to an arbitrary image (dev build, local tag) |
-| `--image_registry <host>` | rewrite the registry host for an air-gapped mirror |
-| `--gfx_arch <arch>` | select the arch-tagged variant |
+| `--component_image_<name> <ref>` | run one process from a different image (dev build of a single component) |
+| `--image_registry <host>` | rewrite the image host for an air-gapped mirror |
+| `--gfx_arch <arch>` | select the arch-tagged image variant |
+
+The image is arch-tagged because ROCm code objects are not portable across `gfx`
+targets:
+
+```
+ghcr.io/amd-aioss/rocbio:0.1.0-rocm7.2.3-gfx950
+```
 
 ## Key options
 
@@ -141,7 +139,8 @@ inside a stock biocontainer with no python and no ROCm userspace.
 ```
 main.nf                   entry point, pipeline selection
 nextflow.config           params, profiles, tracing
-components/registry.json  which component release each tool uses  <-- the pin
+components/registry.json  what is installed in the image, and where it comes from
+containers/Dockerfile     the self-contained image (targets: integration, full)
 conf/
   base.config             resource labels
   rocm.config             GPU request / access / binding
@@ -151,7 +150,7 @@ workflows/                germline_longread.nf, germline_shortread.nf
 subworkflows/local/       input_check, prepare_reference, align_and_prep, benchmark_vcf
 modules/local/            one process per component invocation
 lib/                      Groovy helpers (Components, Rocm, Rocbio, Samplesheet)
-bin/                      rocm-exec, rocm-preflight  (bash only, mounted into any image)
+bin/                      rocm-exec, rocm-preflight  (bash only, zero deps)
 tests/                    synthetic data generator + aligner shim
 rocbio                    the toolkit CLI
 ```

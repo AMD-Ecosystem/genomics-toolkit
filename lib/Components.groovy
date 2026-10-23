@@ -1,17 +1,16 @@
 import groovy.json.JsonSlurper
 
 /**
- * Component name -> published container reference.
+ * rocbio ships as one self-contained image with every component installed, so
+ * every process resolves to the SAME image reference. The per-component name is
+ * kept in the module signatures because it still drives:
  *
- * rocbio consumes the images each component repo already releases; it does not
- * rebuild them. Resolution order, most specific first:
+ *   - per-component overrides (--component_image_clair3 <dev build>)
+ *   - the preflight tag, so a failure names the component that failed
+ *   - `rocbio components info <name>` for standalone use
  *
- *   1. --component_image_<name> <ref>   explicit pin for one component
- *   2. registry digest                  immutable, for regulated/reproducible runs
- *   3. registry tag (+ arch suffix)     the convenience path
- *
- * --image_registry rewrites the registry host only, so an air-gapped mirror
- * works without editing the registry file.
+ * Under `-profile native` (the normal case when you are already INSIDE the
+ * image) the container directive is ignored and everything resolves on PATH.
  */
 class Components {
 
@@ -31,7 +30,7 @@ class Components {
         def c = registry(params).components[name]
         if( c == null )
             throw new IllegalArgumentException(
-                "rocbio: unknown component '${name}'. Known: ${registry(params).components.keySet().join(', ')}")
+                "rocbio: unknown component '${name}'. Installed: ${names(params).join(', ')}")
         return c as Map
     }
 
@@ -39,29 +38,30 @@ class Components {
         params.gfx_arch ?: registry(params).default_arch
     }
 
-    static String image(String name, params) {
-        def key = "component_image_${name}".toString()
-        if( params.containsKey(key) && params[key] )
-            return params[key].toString()
-
-        def c = spec(name, params)
-        def ref = c.digest ? "${c.image}@${c.digest}" : "${c.image}:${tag(name, params)}"
+    /** The single self-contained rocbio image. */
+    static String unified(params) {
+        def img = registry(params).image
+        def ref = "${img.name}:${img.version}"
+        if( img.arch_tagged )
+            ref = "${img.name}:${img.version}-rocm${registry(params).rocm}-${arch(params)}"
 
         def mirror = params.containsKey('image_registry') ? params.image_registry : null
         if( mirror ) {
-            def path = c.image.toString()
-            // strip the existing registry host if there is one (contains a dot or colon)
+            def path = ref.toString()
             def head = path.tokenize('/')[0]
             if( head.contains('.') || head.contains(':') )
                 path = path.substring(head.length() + 1)
-            ref = c.digest ? "${mirror}/${path}@${c.digest}" : "${mirror}/${path}:${tag(name, params)}"
+            ref = "${mirror}/${path}"
         }
         return ref.toString()
     }
 
-    static String tag(String name, params) {
-        def c = spec(name, params)
-        c.arch_tagged ? "${c.tag}-${arch(params)}".toString() : c.tag.toString()
+    static String image(String name, params) {
+        spec(name, params)                       // validates the component exists
+        def key = "component_image_${name}".toString()
+        if( params.containsKey(key) && params[key] )
+            return params[key].toString()
+        return unified(params)
     }
 
     static List<String> names(params) {
@@ -72,8 +72,7 @@ class Components {
         registry(params).components.findAll { k, v -> v.gpu }*.key
     }
 
-    /** Components whose image must match the host gfx arch. */
     static String summary(params) {
-        gpuComponents(params).collect { "${it}=${image(it, params)}" }.join(', ')
+        "${unified(params)} [${names(params).join(' ')}]"
     }
 }

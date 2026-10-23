@@ -69,13 +69,21 @@ smoke: tools testdata ## run the long-read lane end to end on the synthetic data
 doctor: ## report local ROCm / container / Nextflow readiness
 	@./rocbio doctor
 
-# ----------------------------------------------------------------- containers
-.PHONY: components
-components: ## pull all component images for ARCH
-	./rocbio components pull --arch $(ARCH)
+# ------------------------------------------------------------------- the image
+.PHONY: image
+image: ## build the full self-contained image (needs the component images)
+	./rocbio image build --target full --arch $(ARCH)
+
+.PHONY: image-integration
+image-integration: ## build only the integration layer (no component images needed)
+	./rocbio image build --target integration --arch $(ARCH) $(if $(BASE),--base $(BASE),)
+
+.PHONY: image-shell
+image-shell: ## interactive shell in the image, with GPUs passed through
+	@./rocbio image shell --arch $(ARCH)
 
 .PHONY: components-list
-components-list: ## show resolved component images for ARCH
+components-list: ## show the components installed in the image
 	@./rocbio components list --arch $(ARCH)
 
 # ---------------------------------------------------------------------- misc

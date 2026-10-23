@@ -1,0 +1,16 @@
+.git
+.tools
+work
+results
+results-test
+.nextflow
+.nextflow.log*
+tests/data
+__pycache__
+*.pyc
+*.bam
+*.bai
+*.fa
+*.fa.gz
+*.fastq.gz
+*.mmi

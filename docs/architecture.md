@@ -11,17 +11,16 @@ stage, and cannot run it on anything but NVIDIA.
 
 | | Parabricks | rocbio |
 |---|---|---|
-| Packaging | one monolithic image | one image per component, released by its own repo |
-| Component reuse | impossible | every component runs standalone, same artefact |
+| Packaging | one monolithic image | one self-contained image |
+| Tools inside it | callable only via `pbrun <tool>` | callable directly; plain binaries on PATH |
+| Component provenance | opaque | each `COPY --from` its own repo's released image |
 | Orchestration | internal, opaque | Nextflow (resume, provenance, K8s/SLURM/cloud) |
-| Tools | closed forks | upstream AMD-AIOSS repos, each independently useful |
 | Extension point | none | add a module + 3 lines in a subworkflow |
 | Accuracy claim | "concordant with GATK" | hap.py vs GIAB, run in CI, published |
 
-The integration layer **pins** component releases in
-[components/registry.json](../components/registry.json); it never rebuilds them.
-That keeps one artefact behind both the standalone and pipeline paths, and makes
-a component upgrade a one-line diff.
+Same packaging convenience as Parabricks — one thing to pull — without the lock-in:
+every component is a normal binary you can run, swap, or debug on its own, and
+its provenance is a one-line reference to the image its own repo published.
 
 The cost of this choice is that there is no fused `fq2bam` kernel, so the
 short-read lane has a CPU-bound middle. That is a known, bounded gap (below), not
@@ -37,8 +36,8 @@ graph TB
   subgraph L4["L4 · Orchestration"]
     NF["main.nf · workflows/ · subworkflows/ · modules/<br/>conf/rocm.config — request / access / binding"]
   end
-  subgraph L3["L3 · Component images (released by each repo)"]
-    IMG["components/registry.json pins tag or digest<br/>arch-tagged GPU images · consumed unmodified"]
+  subgraph L3["L3 · One self-contained image"]
+    IMG["containers/Dockerfile · targets: integration | full<br/>components COPY --from their own repos' released images"]
   end
   subgraph L2["L2 · Components (own repos, own release cadence)"]
     MM2["minimap2-gpu"]; MBWA["minibwa"]; C3["Clair3 ROCm"]; DV["DeepVariant ROCm"]; ST["samtools"]
@@ -77,14 +76,18 @@ runs nothing stops two tasks initialising device 0. `bin/rocm-exec` takes an
 `flock` per device and `exec`s the payload so the lock is held for exactly the
 process lifetime.
 
-**3. Arch-tagged component images, pinned not rebuilt.**
-ROCm code objects are not portable across `gfx` targets.
-`components/registry.json` encodes `(component, rocm_version, gfx_arch) -> image`
-once, consumed by both Nextflow and the CLI, so a mismatch surfaces in the first
-log line instead of as a pull failure 40 minutes in. Because the images are
-consumed unmodified, rocbio's task helpers are bash-only and mounted in at
-runtime rather than baked into a derived layer — verified working in a stock
-biocontainer with no python and no ROCm userspace.
+**3. One arch-tagged image, components composed not rebuilt.**
+ROCm code objects are not portable across `gfx` targets, so the image is
+arch-tagged. Components are `COPY --from`'d out of the images their own repos
+publish: component repos keep their release cadence, this repo never builds
+component source, and the user still pulls one artefact. The
+`--target integration` stage exists so CI can test orchestration without access
+to the component images — BuildKit prunes those stages entirely.
+
+Task helpers (`rocm-exec`, `rocm-preflight`) are bash-only with zero runtime
+dependencies, so they work in the image and in any component image you might
+debug against — verified in a stock biocontainer with no python and no ROCm
+userspace.
 
 **4. Preflight before payload, per component image.**
 `bin/rocm-preflight` runs inside each GPU component's image with the same device

@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """
-rocbio - toolkit front end for the ROCm genomics components.
+rocbio - self-contained ROCm genomics toolkit.
 
-rocbio is an INTEGRATION LAYER, not a monolith. Every accelerated component
-(minimap2, miniBWA, Clair3, DeepVariant) lives in its own repo and publishes its
-own container. You can use any of them directly:
+Everything ships in ONE container image: the accelerated components
+(minimap2, miniBWA, Clair3, DeepVariant), the CPU staging tools, Nextflow, and
+the integration pipelines. Use a component on its own:
 
-    rocbio components info minimap2
-    rocbio components run  minimap2 -- -ax map-ont ref.fa reads.fq.gz
+    docker run --rm rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
+    rocbio components run clair3 -- run_clair3.sh --bam_fn=in.bam ...
 
-...or let rocbio wire them into a pipeline:
+...or run an integrated pipeline over the same binaries:
 
     rocbio doctor
     rocbio germline-lr --input samples.csv --fasta GRCh38.fa
-    rocbio germline-sr --input samples.csv --fasta GRCh38.fa --profile singularity,slurm
 
-Both paths run the SAME image, so a result reproduced one way reproduces the
-other. Scheduling, retry, provenance and resumability stay in Nextflow.
+Inside the image everything is already on PATH, so pipelines default to
+`-profile native,local` and no nested containers are involved.
 """
 
 from __future__ import annotations
@@ -103,18 +102,21 @@ def registry() -> dict:
     return json.loads(REGISTRY.read_text())
 
 
-def resolve_image(name: str, reg: dict, arch: str, mirror: str | None = None) -> str:
-    c = reg["components"][name]
-    path = c["image"]
+IN_CONTAINER = os.environ.get("ROCBIO_IN_CONTAINER") == "1"
+
+
+def unified_image(reg: dict, arch: str, mirror: str | None = None) -> str:
+    """The one self-contained rocbio image."""
+    img = reg["image"]
+    ref = f"{img['name']}:{img['version']}"
+    if img.get("arch_tagged"):
+        ref = f"{img['name']}:{img['version']}-rocm{reg['rocm']}-{arch}"
     if mirror:
-        head = path.split("/")[0]
+        head = ref.split("/")[0]
         if "." in head or ":" in head:
-            path = path[len(head) + 1 :]
-        path = f"{mirror}/{path}"
-    if c.get("digest"):
-        return f"{path}@{c['digest']}"
-    tag = f"{c['tag']}-{arch}" if c.get("arch_tagged") else c["tag"]
-    return f"{path}:{tag}"
+            ref = ref[len(head) + 1 :]
+        ref = f"{mirror}/{ref}"
+    return ref
 
 
 def nextflow_bin() -> str:
@@ -237,6 +239,7 @@ def cmd_components(args: argparse.Namespace) -> int:
     mirror = getattr(args, "mirror", None)
     override = getattr(args, "image", None)
     comps = reg["components"]
+    image = override or unified_image(reg, arch, mirror)
 
     names = args.names or list(comps)
     unknown = set(names) - set(comps)
@@ -244,57 +247,118 @@ def cmd_components(args: argparse.Namespace) -> int:
         sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
 
     if args.action == "list":
-        print(f"\ncomponents  (ROCm {reg['rocm']}, arch {arch})\n")
+        print(f"\ninstalled in {image}\n")
         for n in names:
             c = comps[n]
-            print(f"  {n:<13} {'GPU' if c['gpu'] else 'cpu':<4} {resolve_image(n, reg, arch, mirror)}")
+            print(f"  {n:<13} {'GPU' if c['gpu'] else 'cpu':<4} {', '.join(c['provides'])}")
             print(f"  {'':<13} {'':<4} {c['role']}")
-        print("\n  Each component is usable on its own: rocbio components info <name>\n")
+        print("\n  Use one directly:  rocbio components run <name> -- <args>")
+        print("  Details:           rocbio components info <name>\n")
         return 0
 
     if args.action == "info":
         for n in names:
             c = comps[n]
-            image = resolve_image(n, reg, arch, mirror)
-            print(f"\n{'=' * 70}\n{n}  -  {c['role']}\n{'=' * 70}")
+            print(f"\n{'=' * 72}\n{n}  -  {c['role']}\n{'=' * 72}")
             print(f"  repo      {c['repo']}" + (f"  ({c['branch']})" if c.get("branch") else ""))
-            print(f"  image     {image}")
-            print(f"  pinned    {'digest' if c.get('digest') else 'tag'}")
+            src = c.get("source_image")
+            print(f"  built by  {src}" if src else f"  installed via  {c.get('install', 'base image')}")
             print(f"  provides  {', '.join(c['provides'])}")
             print(f"  docs      {c['docs']}")
             if c.get("note"):
                 print(f"  note      {c['note']}")
-            print("\n  standalone (no Nextflow):")
-            print(f"    {' '.join(_run_prefix(image, c['gpu']))} \\")
-            print(f"      {c['standalone']}")
-            print("\n  inside a rocbio pipeline:")
-            print(f"    --component_image_{n} {image}\n")
+            if IN_CONTAINER:
+                print("\n  you are inside the image - just run it:")
+                print(f"    {c['standalone']}")
+            else:
+                print("\n  standalone:")
+                print(f"    {' '.join(_run_prefix(image, c['gpu']))} \\")
+                print(f"      {c['standalone']}")
+            print()
         return 0
 
-    if args.action == "pull":
+    if args.action == "verify":
+        # used by the Dockerfile's final RUN: every component must be callable
+        rc_all = 0
         for n in names:
-            image = resolve_image(n, reg, arch, mirror)
-            print(f"rocbio: pulling {image}", flush=True)
-            rc = 0 if args.dry_run else subprocess.call(["docker", "pull", image])
-            if rc != 0:
-                return rc
-        return 0
+            c = comps[n]
+            check = c.get("verify")
+            if not check:
+                continue
+            rc = subprocess.call(["bash", "-lc", check],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"  [{'ok' if rc == 0 else 'FAIL'}] {n:<13} {check}")
+            rc_all |= rc
+        if rc_all:
+            print("rocbio: one or more components are not callable in this image", file=sys.stderr)
+        return 1 if rc_all else 0
+
+    if args.action == "pull":
+        print(f"rocbio: pulling {image}", flush=True)
+        return 0 if args.dry_run else subprocess.call(["docker", "pull", image])
 
     if args.action == "run":
         if len(names) != 1:
             sys.exit("rocbio: `components run` takes exactly one component name")
-        c = comps[names[0]]
-        image = override or resolve_image(names[0], reg, arch, mirror)
-        cmd = _run_prefix(image, c["gpu"]) + args.passthrough
+        if not args.passthrough:
+            sys.exit("rocbio: nothing to run - pass the command after `--`")
+        if IN_CONTAINER:
+            return subprocess.call(args.passthrough)
+        cmd = _run_prefix(image, comps[names[0]]["gpu"]) + args.passthrough
         print("rocbio:", " ".join(cmd), flush=True)
         return 0 if args.dry_run else subprocess.call(cmd)
 
     return 1
 
 
+def cmd_image(args: argparse.Namespace) -> int:
+    reg = registry()
+    arch = args.arch or reg["default_arch"]
+    image = unified_image(reg, arch, args.mirror)
+    tag = image if args.target == "full" else f"{image}-integration"
+
+    if args.action == "ref":
+        print(tag)
+        return 0
+
+    if args.action == "push":
+        return subprocess.call(["docker", "push", tag])
+
+    if args.action == "shell":
+        cmd = _run_prefix(tag, gpu=True) + ["/bin/bash"]
+        print("rocbio:", " ".join(cmd), flush=True)
+        return subprocess.call(cmd)
+
+    build = [
+        "docker", "build",
+        "-f", str(ROOT / "containers" / "Dockerfile"),
+        "--target", args.target,
+        "-t", tag,
+        "--build-arg", f"GFX_ARCH={arch}",
+        "--build-arg", f"ROCM_VERSION={reg['rocm']}",
+    ]
+    if args.base:
+        build += ["--build-arg", f"BASE_IMAGE={args.base}"]
+    for name, spec in reg["components"].items():
+        src = spec.get("source_image")
+        if not src:
+            continue
+        if spec.get("source_arch_tagged"):
+            src = f"{src}-{arch}"
+        build += ["--build-arg", f"{name.upper().replace('.', '_')}_IMAGE={src}"]
+    if args.no_cache:
+        build += ["--no-cache"]
+    build += [str(ROOT)]
+
+    env = os.environ.copy()
+    env["DOCKER_BUILDKIT"] = "1"          # required: prunes unused component stages
+    print("rocbio:", " ".join(build), flush=True)
+    return 0 if args.dry_run else subprocess.call(build, cwd=ROOT, env=env)
+
+
 def _device_gids() -> list[int]:
     """GIDs of the ROCm device nodes. `--group-add=render` resolves the name
-    against the container's /etc/group, which upstream images usually lack."""
+    against the container's /etc/group, which images generally lack."""
     gids, nodes = set(), [Path("/dev/kfd")]
     dri = Path("/dev/dri")
     if dri.is_dir():
@@ -308,17 +372,13 @@ def _device_gids() -> list[int]:
 
 
 def _run_prefix(image: str, gpu: bool) -> list[str]:
-    """docker run flags for standalone component use, mirroring conf/rocm.config."""
+    """docker run flags mirroring conf/rocm.config, for direct image use."""
     cwd = Path.cwd().resolve()
     cmd = ["docker", "run", "--rm", "-it", "-v", f"{cwd}:{cwd}", "-w", str(cwd)]
     if gpu:
         cmd += ["--device=/dev/kfd", "--device=/dev/dri", "--ipc=host",
                 "--security-opt", "seccomp=unconfined"]
         cmd += [f"--group-add={g}" for g in _device_gids()]
-    # rocbio's task helpers work in unmodified upstream images because they are
-    # mounted in, not baked in - the same mechanism Nextflow uses for bin/
-    cmd += ["-v", f"{ROOT / 'bin'}:/opt/rocbio-bin",
-            "-e", "PATH=/opt/rocbio-bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin"]
     cmd += [image]
     return cmd
 
@@ -340,7 +400,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--fasta", help="reference FASTA")
         sp.add_argument("--outdir", default="results")
         sp.add_argument("--platform", choices=["ont", "hifi", "ilmn"])
-        sp.add_argument("--profile", default="docker,local")
+        sp.add_argument("--profile", default="native,local" if IN_CONTAINER else "docker,local")
         sp.add_argument("--gfx-arch", dest="gfx_arch")
         sp.add_argument("--gpus-per-task", dest="gpus_per_task", type=int, default=1)
         sp.add_argument("--gpu-maxforks", dest="gpu_maxforks", type=int)
@@ -352,14 +412,25 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--dry-run", action="store_true", help="print the nextflow command only")
         sp.set_defaults(func=cmd_run)
 
-    c = sub.add_parser("components", help="list / inspect / pull / run individual components")
-    c.add_argument("action", choices=["list", "info", "pull", "run"])
+    c = sub.add_parser("components", help="list / inspect / verify / run the installed components")
+    c.add_argument("action", choices=["list", "info", "verify", "pull", "run"])
     c.add_argument("names", nargs="*", help="component names (default: all)")
     c.add_argument("--arch", help="target gfx arch (default: registry default_arch)")
-    c.add_argument("--mirror", help="rewrite the registry host, e.g. for an air-gapped mirror")
-    c.add_argument("--image", help="ad-hoc image override for `run` (e.g. a local dev build)")
+    c.add_argument("--mirror", help="rewrite the image registry host, e.g. an air-gapped mirror")
+    c.add_argument("--image", help="ad-hoc image override (e.g. a local dev build)")
     c.add_argument("--dry-run", action="store_true")
     c.set_defaults(func=cmd_components)
+
+    i = sub.add_parser("image", help="build / push / inspect the self-contained image")
+    i.add_argument("action", choices=["build", "push", "ref", "shell"])
+    i.add_argument("--target", choices=["integration", "full"], default="full",
+                   help="'integration' omits the component layers (no AMD images needed)")
+    i.add_argument("--arch", help="target gfx arch")
+    i.add_argument("--base", help="override BASE_IMAGE")
+    i.add_argument("--mirror")
+    i.add_argument("--no-cache", action="store_true")
+    i.add_argument("--dry-run", action="store_true")
+    i.set_defaults(func=cmd_image)
 
     return p
 
