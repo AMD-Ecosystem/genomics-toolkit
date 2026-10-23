@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+#
+# rocm-exec - bind the current task to N free AMD GPUs, then exec the payload.
+#
+# Nextflow's `accelerator` directive is only a scheduling *request*. On the
+# local/native executors, and on SLURM nodes shared by several job steps,
+# nothing stops two concurrent tasks from both initialising device 0. This
+# wrapper takes an exclusive flock() on a per-device lockfile, exports the
+# resulting device list, and exec()s the real command so the locks stay held
+# for exactly the lifetime of the payload (fds survive exec; the kernel
+# releases them on exit, including on SIGKILL).
+#
+#   rocm-exec --slots 1 --lock-dir /work/.rocbio-gpu-locks -- minimap2 ...
+#
+set -euo pipefail
+
+SLOTS=1
+LOCK_DIR="${ROCBIO_GPU_LOCK_DIR:-/tmp/rocbio-gpu-locks}"
+VAR="ROCR_VISIBLE_DEVICES"
+TIMEOUT="${ROCBIO_GPU_WAIT:-7200}"
+VERBOSE="${ROCBIO_VERBOSE:-0}"
+
+die()  { echo "rocm-exec: $*" >&2; exit 1; }
+note() { [[ "$VERBOSE" == "1" ]] && echo "rocm-exec: $*" >&2 || true; }
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --slots)    SLOTS="$2";    shift 2 ;;
+        --lock-dir) LOCK_DIR="$2"; shift 2 ;;
+        --var)      VAR="$2";      shift 2 ;;
+        --timeout)  TIMEOUT="$2";  shift 2 ;;
+        -v|--verbose) VERBOSE=1;   shift   ;;
+        --)         shift; break ;;
+        *)          die "unknown option '$1'" ;;
+    esac
+done
+[[ $# -gt 0 ]] || die "no command given (did you forget '--'?)"
+
+# ---------------------------------------------------------------- device count
+device_count() {
+    if [[ -n "${ROCBIO_GPU_COUNT:-}" ]]; then
+        echo "$ROCBIO_GPU_COUNT"; return
+    fi
+    # An upstream fence (K8s device plugin, SLURM --gres, docker --device=renderDN)
+    # already narrowed the device list - honour it verbatim.
+    if [[ -n "${ROCR_VISIBLE_DEVICES:-}" ]]; then
+        echo "${ROCR_VISIBLE_DEVICES}" | awk -F, '{print NF}'; return
+    fi
+    # KFD topology: a node with simd_count>0 is a GPU, in ROCr enumeration order.
+    local n=0
+    if [[ -d /sys/class/kfd/kfd/topology/nodes ]]; then
+        for p in /sys/class/kfd/kfd/topology/nodes/*/properties; do
+            [[ -r "$p" ]] || continue
+            awk '/^simd_count/ {exit ($2>0)?0:1}' "$p" && n=$((n+1)) || true
+        done
+    fi
+    if [[ $n -eq 0 ]]; then
+        n=$(ls -1 /dev/dri/renderD* 2>/dev/null | wc -l)
+    fi
+    echo "$((n > 0 ? n : 1))"
+}
+
+# ------------------------------------------------------------------ pass-through
+if [[ -z "$LOCK_DIR" ]] || ! command -v flock >/dev/null 2>&1; then
+    note "binding disabled (lock-dir unset or flock missing); exec'ing directly"
+    exec "$@"
+fi
+
+NDEV="$(device_count)"
+if (( SLOTS >= NDEV )); then
+    note "task requests ${SLOTS} of ${NDEV} device(s); serialising on the full set"
+fi
+(( SLOTS > NDEV )) && SLOTS="$NDEV"
+
+mkdir -p "$LOCK_DIR"
+
+# --------------------------------------------------------------- acquire slots
+declare -a HELD=()
+FD_BASE=200
+deadline=$(( SECONDS + TIMEOUT ))
+
+release_all() {
+    local i fd
+    for i in ${HELD[@]+"${HELD[@]}"}; do
+        fd=$(( FD_BASE + i ))
+        eval "exec ${fd}>&-" || true
+    done
+    HELD=()
+}
+
+while :; do
+    for (( i = 0; i < NDEV; i++ )); do
+        (( ${#HELD[@]} >= SLOTS )) && break
+        fd=$(( FD_BASE + i ))
+        # explicit fd numbers are NOT close-on-exec in bash, unlike {var}>
+        eval "exec ${fd}>'${LOCK_DIR}/gpu.${i}.lock'" 2>/dev/null || continue
+        if flock -n "$fd"; then
+            HELD+=( "$i" )
+        else
+            eval "exec ${fd}>&-" || true
+        fi
+    done
+
+    (( ${#HELD[@]} >= SLOTS )) && break
+
+    release_all
+    (( SECONDS >= deadline )) && die "timed out after ${TIMEOUT}s waiting for ${SLOTS} free GPU(s) of ${NDEV}"
+    sleep "$(( (RANDOM % 4) + 1 ))"
+done
+
+DEVICES="$(IFS=,; echo "${HELD[*]}")"
+
+# ROCR_VISIBLE_DEVICES filters at the ROCr level, so HIP/PyTorch/TF then see the
+# selected devices renumbered from 0. Any stale downstream filter must go.
+export "${VAR}=${DEVICES}"
+unset HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES GPU_DEVICE_ORDINAL 2>/dev/null || true
+
+echo "[rocm-exec] ${VAR}=${DEVICES} (of ${NDEV} visible) -> $1" >&2
+exec "$@"

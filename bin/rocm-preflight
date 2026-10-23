@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""
+rocm-preflight - prove an AMD Instinct GPU is present and usable *inside the
+task sandbox* before a pipeline burns hours on a silently-CPU fallback.
+
+Emits a JSON report and, with --strict, exits non-zero when:
+  * no GPU agent is visible, or
+  * the visible arch is not in the --expect allow-list.
+
+Deliberately dependency-free (stdlib only) so it runs in every image we ship,
+and falls back from `rocminfo` to raw KFD sysfs when ROCm userspace is absent.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+KFD_NODES = Path("/sys/class/kfd/kfd/topology/nodes")
+
+# gfx_target_version in sysfs is encoded as major*10000 + minor*100 + step
+def _decode_gfx(version: int) -> str:
+    major, minor, step = version // 10000, (version // 100) % 100, version % 100
+    return f"gfx{major}{minor:x}{step:x}"
+
+
+def _read_props(node: Path) -> dict:
+    props = {}
+    try:
+        for line in (node / "properties").read_text().splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                try:
+                    props[parts[0]] = int(parts[1])
+                except ValueError:
+                    props[parts[0]] = parts[1]
+    except OSError:
+        pass
+    return props
+
+
+def from_sysfs() -> list[dict]:
+    agents = []
+    if not KFD_NODES.is_dir():
+        return agents
+    for node in sorted(KFD_NODES.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0):
+        props = _read_props(node)
+        if props.get("simd_count", 0) <= 0:
+            continue  # CPU agent
+        name = ""
+        try:
+            name = (node / "name").read_text().strip()
+        except OSError:
+            pass
+        agents.append(
+            {
+                "index": len(agents),
+                "kfd_node": node.name,
+                "arch": _decode_gfx(int(props.get("gfx_target_version", 0))),
+                "name": name,
+                "simd_count": props.get("simd_count"),
+                "vram_mb": None,
+                "source": "sysfs",
+            }
+        )
+    return agents
+
+
+def from_rocminfo() -> list[dict]:
+    if not shutil.which("rocminfo"):
+        return []
+    try:
+        out = subprocess.run(
+            ["rocminfo"], capture_output=True, text=True, timeout=60, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+    agents, current = [], None
+    for line in out.splitlines():
+        s = line.strip()
+        if s.startswith("Agent "):
+            current = {"index": None, "arch": None, "name": None, "type": None, "source": "rocminfo"}
+            agents.append(current)
+        elif current is None:
+            continue
+        elif s.startswith("Marketing Name:"):
+            current["name"] = s.split(":", 1)[1].strip()
+        elif s.startswith("Device Type:"):
+            current["type"] = s.split(":", 1)[1].strip()
+        elif m := re.match(r"^Name:\s+(gfx[0-9a-z]+)$", s):
+            current["arch"] = m.group(1)
+
+    gpus = [a for a in agents if a.get("type") == "GPU"]
+    for i, a in enumerate(gpus):
+        a["index"] = i
+    return gpus
+
+
+def rocm_version() -> str | None:
+    for p in ("/opt/rocm/.info/version", "/opt/rocm/.info/version-dev"):
+        try:
+            return Path(p).read_text().strip()
+        except OSError:
+            continue
+    return None
+
+
+def visible_filter() -> list[int] | None:
+    raw = os.environ.get("ROCR_VISIBLE_DEVICES") or os.environ.get("HIP_VISIBLE_DEVICES")
+    if not raw:
+        return None
+    try:
+        return [int(x) for x in raw.split(",") if x.strip() != ""]
+    except ValueError:
+        return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--expect", help="comma-separated allowed gfx archs, e.g. gfx942,gfx950")
+    ap.add_argument("--strict", action="store_true", help="exit non-zero on failure")
+    ap.add_argument("--out", default="rocm_preflight.json")
+    args = ap.parse_args()
+
+    agents = from_rocminfo() or from_sysfs()
+    sel = visible_filter()
+    if sel is not None:
+        agents = [a for a in agents if a["index"] in sel] or agents
+
+    archs = sorted({a["arch"] for a in agents if a.get("arch")})
+    expected = [a.strip() for a in args.expect.split(",")] if args.expect else []
+
+    problems = []
+    if not agents:
+        problems.append("no AMD GPU agent is visible inside this task sandbox")
+    if expected and archs and not set(archs) & set(expected):
+        problems.append(f"visible arch {archs} not in allow-list {expected}")
+    if len({a["arch"] for a in agents}) > 1:
+        problems.append(f"heterogeneous archs in one sandbox: {archs}")
+
+    report = {
+        "ok": not problems,
+        "problems": problems,
+        "gpu_count": len(agents),
+        "archs": archs,
+        "rocm_version": rocm_version(),
+        "visible_filter": os.environ.get("ROCR_VISIBLE_DEVICES"),
+        "hostname": os.uname().nodename,
+        "agents": agents,
+    }
+
+    Path(args.out).write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+
+    if problems:
+        for p in problems:
+            print(f"rocm-preflight: {p}", file=sys.stderr)
+        if args.strict:
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

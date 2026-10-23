@@ -1,0 +1,84 @@
+SHELL        := /bin/bash
+.DEFAULT_GOAL := help
+
+ROOT         := $(CURDIR)
+TOOLS        := $(ROOT)/.tools
+JDK_HOME     := $(TOOLS)/jdk
+NEXTFLOW     := $(TOOLS)/bin/nextflow
+JDK_VERSION  ?= 17
+NXF_VER      ?= 26.10.3
+export NXF_VER
+
+ARCH         ?= $(shell python3 -c "import json;print(json.load(open('containers/manifest.json'))['default_arch'])")
+PROFILE      ?= docker,local
+export NXF_HOME := $(TOOLS)/nxf
+export JAVA_HOME := $(JDK_HOME)
+export PATH := $(JDK_HOME)/bin:$(TOOLS)/bin:$(PATH)
+
+.PHONY: help
+help: ## show this help
+	@awk 'BEGIN{FS=":.*##"; printf "\nrocbio targets\n\n"} \
+	     /^[a-zA-Z0-9_.-]+:.*##/ {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@echo ""
+
+# ------------------------------------------------------------------ toolchain
+.PHONY: tools
+tools: $(JDK_HOME)/bin/java $(NEXTFLOW) ## install a local JDK + Nextflow (no sudo)
+	@$(NEXTFLOW) -version
+
+$(JDK_HOME)/bin/java:
+	@echo ">> fetching Temurin JDK $(JDK_VERSION) into $(JDK_HOME)"
+	@mkdir -p $(JDK_HOME)
+	@curl -fsSL "https://api.adoptium.net/v3/binary/latest/$(JDK_VERSION)/ga/linux/x64/jdk/hotspot/normal/eclipse" \
+		| tar -xz -C $(JDK_HOME) --strip-components=1
+
+$(NEXTFLOW): $(JDK_HOME)/bin/java
+	@echo ">> installing Nextflow $(NXF_VER)"
+	@mkdir -p $(TOOLS)/bin
+	@cd $(TOOLS)/bin && NXF_VER=$(NXF_VER) curl -fsSL https://get.nextflow.io | bash
+	@chmod +x $(NEXTFLOW)
+
+.PHONY: clean-tools
+clean-tools: ## remove the local toolchain
+	rm -rf $(TOOLS)
+
+# ----------------------------------------------------------------------- data
+.PHONY: testdata
+testdata: tests/data/ref.fa ## generate the synthetic smoke-test dataset
+
+tests/data/ref.fa:
+	python3 tests/gen_testdata.py --outdir tests/data
+
+# ---------------------------------------------------------------------- checks
+.PHONY: lint
+lint: tools ## parse-check every Nextflow script and the JSON manifest
+	@python3 -c "import json;json.load(open('containers/manifest.json'));print('manifest ok')"
+	@bash -n bin/rocm-exec && echo "rocm-exec ok"
+	@python3 -m py_compile bin/rocm-preflight rocbio tests/gen_testdata.py && echo "python ok"
+	@$(NEXTFLOW) -quiet run . --help -profile test >/dev/null && echo "nextflow config ok"
+
+.PHONY: stub
+stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
+	$(NEXTFLOW) run . -profile test,native --pipeline germline_lr -stub-run -ansi-log false
+
+.PHONY: smoke
+smoke: tools testdata ## run the long-read lane end to end on the synthetic data
+	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_lr -ansi-log false
+
+.PHONY: doctor
+doctor: ## report local ROCm / container / Nextflow readiness
+	@./rocbio doctor
+
+# ----------------------------------------------------------------- containers
+.PHONY: containers
+containers: ## build all container images for ARCH (default: manifest default_arch)
+	DOCKER_BUILDKIT=1 ./rocbio containers build --arch $(ARCH)
+
+.PHONY: containers-list
+containers-list: ## show resolved image references for ARCH
+	@./rocbio containers list --arch $(ARCH)
+
+# ---------------------------------------------------------------------- misc
+.PHONY: clean
+clean: ## remove run outputs (keeps .tools and tests/data)
+	rm -rf work results results-test .nextflow .nextflow.log*

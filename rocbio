@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""
+rocbio - single-command front end for the ROCm genomics pipelines.
+
+This is deliberately thin: it detects the local ROCm topology, turns a short
+command line into a `nextflow run` invocation, and gets out of the way. All
+scheduling, retry, provenance and resumability stay in Nextflow rather than
+being reimplemented in a monolithic launcher.
+
+    rocbio doctor
+    rocbio germline-lr --input samples.csv --fasta GRCh38.fa
+    rocbio germline-sr --input samples.csv --fasta GRCh38.fa --profile singularity,slurm
+    rocbio containers build minimap2 clair3 --arch gfx942
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MANIFEST = ROOT / "containers" / "manifest.json"
+KFD_NODES = Path("/sys/class/kfd/kfd/topology/nodes")
+
+PIPELINES = {
+    "germline-lr": "germline_lr",
+    "germline-sr": "germline_sr",
+}
+
+
+# --------------------------------------------------------------------- topology
+def _decode_gfx(v: int) -> str:
+    return f"gfx{v // 10000}{(v // 100) % 100:x}{v % 100:x}"
+
+
+def detect_gpus() -> list[dict]:
+    gpus = []
+    if not KFD_NODES.is_dir():
+        return gpus
+    for node in sorted(KFD_NODES.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0):
+        props_file = node / "properties"
+        if not props_file.is_file():
+            continue
+        props = {}
+        for line in props_file.read_text().splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1].lstrip("-").isdigit():
+                props[parts[0]] = int(parts[1])
+        if props.get("simd_count", 0) <= 0:
+            continue
+        name = ""
+        try:
+            name = (node / "name").read_text().strip()
+        except OSError:
+            pass
+        gpus.append(
+            {
+                "index": len(gpus),
+                "arch": _decode_gfx(props.get("gfx_target_version", 0)),
+                "name": name,
+                "vram_gb": round(props.get("simd_count", 0) and _vram_gb(node) or 0, 1),
+            }
+        )
+    return gpus
+
+
+def _vram_gb(node: Path) -> float:
+    total = 0
+    mem_dir = node / "mem_banks"
+    if mem_dir.is_dir():
+        for bank in mem_dir.iterdir():
+            try:
+                for line in (bank / "properties").read_text().splitlines():
+                    k, _, v = line.partition(" ")
+                    if k == "size_in_bytes":
+                        total += int(v)
+            except (OSError, ValueError):
+                pass
+    return total / 1024**3
+
+
+def rocm_version() -> str | None:
+    for p in ("/opt/rocm/.info/version", "/opt/rocm/.info/version-dev"):
+        try:
+            return Path(p).read_text().strip()
+        except OSError:
+            continue
+    return None
+
+
+def manifest() -> dict:
+    return json.loads(MANIFEST.read_text())
+
+
+def nextflow_bin() -> str:
+    local = ROOT / ".tools" / "bin" / "nextflow"
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local)
+    found = shutil.which("nextflow")
+    if not found:
+        sys.exit("rocbio: nextflow not found. Run `make tools` to install it locally.")
+    return found
+
+
+def nextflow_env() -> dict:
+    env = os.environ.copy()
+    jdk = ROOT / ".tools" / "jdk"
+    if jdk.is_dir():
+        env["JAVA_HOME"] = str(jdk)
+        env["PATH"] = f"{jdk / 'bin'}:{env['PATH']}"
+    env.setdefault("NXF_HOME", str(ROOT / ".tools" / "nxf"))
+    return env
+
+
+# ----------------------------------------------------------------------- doctor
+def cmd_doctor(args: argparse.Namespace) -> int:
+    gpus = detect_gpus()
+    m = manifest()
+    archs = sorted({g["arch"] for g in gpus})
+
+    checks = [
+        ("ROCm userspace", rocm_version() or "NOT FOUND", rocm_version() is not None),
+        ("GPUs visible", str(len(gpus)), len(gpus) > 0),
+        ("GPU arch", ", ".join(archs) or "none", bool(set(archs) & set(m["supported_archs"]))),
+        ("java", shutil.which("java") or "NOT FOUND", shutil.which("java") is not None),
+        ("nextflow", shutil.which("nextflow") or str(ROOT / ".tools/bin/nextflow"),
+         (ROOT / ".tools/bin/nextflow").is_file() or shutil.which("nextflow") is not None),
+        ("docker", shutil.which("docker") or "-", shutil.which("docker") is not None),
+        ("singularity", shutil.which("singularity") or shutil.which("apptainer") or "-", True),
+        ("flock (device binding)", shutil.which("flock") or "NOT FOUND", shutil.which("flock") is not None),
+    ]
+
+    width = max(len(c[0]) for c in checks)
+    print(f"\nrocbio doctor  (manifest: ROCm {m['rocm']}, supported {', '.join(m['supported_archs'])})\n")
+    for name, value, ok in checks:
+        print(f"  [{'ok' if ok else '--'}] {name.ljust(width)}  {value}")
+
+    if gpus:
+        print("\n  devices:")
+        for g in gpus:
+            print(f"    {g['index']}: {g['name'] or '?':<24} {g['arch']:<8} {g['vram_gb']:.0f} GiB")
+
+    print("\n  suggested flags:")
+    if archs:
+        print(f"    --gfx_arch {archs[0]}")
+    print(f"    --gpu_maxforks {max(1, len(gpus))}")
+    print()
+
+    unsupported = set(archs) - set(m["supported_archs"])
+    if unsupported:
+        print(f"  warning: {', '.join(unsupported)} is not in the manifest's supported_archs;")
+        print(f"           container images for it must be built with `rocbio containers build --arch <arch>`\n")
+    return 0 if gpus else 1
+
+
+# -------------------------------------------------------------------- pipelines
+def cmd_run(args: argparse.Namespace) -> int:
+    gpus = detect_gpus()
+    archs = sorted({g["arch"] for g in gpus})
+
+    arch = args.gfx_arch or (archs[0] if len(archs) == 1 else None)
+    if len(archs) > 1 and not args.gfx_arch:
+        sys.exit(f"rocbio: host has mixed GPU archs {archs}; pass --gfx-arch explicitly")
+
+    maxforks = args.gpu_maxforks or max(1, len(gpus) // max(1, args.gpus_per_task))
+
+    outdir = Path(args.outdir).resolve()
+    tracedir = outdir / "pipeline_info"
+    tracedir.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        nextflow_bin(),
+        "-log", str(tracedir / "nextflow.log"),
+        "run", str(ROOT),
+        "-profile", args.profile,
+        "--pipeline", PIPELINES[args.command],
+        "--input", str(Path(args.input).resolve()),
+        "--outdir", str(outdir),
+        "--tracedir", str(tracedir),
+        "--gpu_maxforks", str(maxforks),
+        "--gpus_per_task", str(args.gpus_per_task),
+    ]
+    if args.fasta:
+        cmd += ["--fasta", str(Path(args.fasta).resolve())]
+    if arch:
+        cmd += ["--gfx_arch", arch]
+    if args.platform:
+        cmd += ["--platform", args.platform]
+    if args.truth_vcf:
+        cmd += ["--truth_vcf", str(Path(args.truth_vcf).resolve())]
+    if args.truth_bed:
+        cmd += ["--truth_bed", str(Path(args.truth_bed).resolve())]
+    if args.resume:
+        cmd += ["-resume"]
+    if args.stub:
+        cmd += ["-stub-run"]
+    if args.work_dir:
+        cmd += ["-w", str(Path(args.work_dir).resolve())]
+    cmd += args.passthrough
+
+    print("rocbio:", " ".join(cmd), flush=True)
+    if args.dry_run:
+        return 0
+    return subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
+
+
+# ------------------------------------------------------------------- containers
+def cmd_containers(args: argparse.Namespace) -> int:
+    m = manifest()
+    arch = args.arch or m["default_arch"]
+    registry = args.registry or m["registry"]
+
+    def ref(tool: str) -> str:
+        spec = m["images"][tool]
+        tag = f"{spec['tag']}-rocm{m['rocm']}-{arch}" if spec["gpu"] else spec["tag"]
+        return f"{registry}:{tag}"
+
+    tools = args.tools or list(m["images"])
+    unknown = set(tools) - set(m["images"])
+    if unknown:
+        sys.exit(f"rocbio: unknown image(s): {', '.join(sorted(unknown))}")
+
+    if args.action == "list":
+        for t in tools:
+            spec = m["images"][t]
+            print(f"{t:<14} {'GPU' if spec['gpu'] else 'cpu':<4} {ref(t)}")
+        return 0
+
+    # base must exist before anything that FROMs it
+    ordered = (["base"] if "base" in tools else []) + [t for t in tools if t != "base"]
+
+    for tool in ordered:
+        spec = m["images"][tool]
+        image = ref(tool)
+        if args.action == "pull":
+            rc = subprocess.call(["docker", "pull", image])
+        elif args.action == "push":
+            rc = subprocess.call(["docker", "push", image])
+        else:
+            build = [
+                "docker", "build",
+                "-f", str(ROOT / spec["dockerfile"]),
+                "-t", image,
+                "--build-arg", f"GFX_ARCH={arch}",
+                "--build-arg", f"ROCM_VERSION={m['rocm']}",
+                "--build-arg", f"ROCBIO_BASE={ref('base')}",
+            ]
+            if args.gh_token_file:
+                build += ["--secret", f"id=gh_token,src={args.gh_token_file}"]
+            if args.no_cache:
+                build += ["--no-cache"]
+            build += [str(ROOT / spec.get("context", "."))]
+            print("rocbio:", " ".join(build), flush=True)
+            rc = 0 if args.dry_run else subprocess.call(build, cwd=ROOT)
+        if rc != 0:
+            return rc
+    return 0
+
+
+# ------------------------------------------------------------------------- main
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="rocbio", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="check ROCm / container / Nextflow readiness").set_defaults(func=cmd_doctor)
+
+    for name, desc in [
+        ("germline-lr", "long-read germline: minimap2-GPU -> Clair3-ROCm"),
+        ("germline-sr", "short-read germline: minibwa -> DeepVariant-ROCm"),
+    ]:
+        sp = sub.add_parser(name, help=desc)
+        sp.add_argument("--input", required=True, help="samplesheet CSV")
+        sp.add_argument("--fasta", help="reference FASTA")
+        sp.add_argument("--outdir", default="results")
+        sp.add_argument("--platform", choices=["ont", "hifi", "ilmn"])
+        sp.add_argument("--profile", default="docker,local")
+        sp.add_argument("--gfx-arch", dest="gfx_arch")
+        sp.add_argument("--gpus-per-task", dest="gpus_per_task", type=int, default=1)
+        sp.add_argument("--gpu-maxforks", dest="gpu_maxforks", type=int)
+        sp.add_argument("--truth-vcf", dest="truth_vcf")
+        sp.add_argument("--truth-bed", dest="truth_bed")
+        sp.add_argument("-w", "--work-dir", dest="work_dir")
+        sp.add_argument("-resume", "--resume", action="store_true")
+        sp.add_argument("--stub", action="store_true", help="dry-run the DAG with stub tasks")
+        sp.add_argument("--dry-run", action="store_true", help="print the nextflow command only")
+        sp.add_argument("passthrough", nargs="*", help="extra args forwarded to nextflow")
+        sp.set_defaults(func=cmd_run)
+
+    c = sub.add_parser("containers", help="build / pull / push / list container images")
+    c.add_argument("action", choices=["build", "pull", "push", "list"])
+    c.add_argument("tools", nargs="*", help="image names (default: all)")
+    c.add_argument("--arch", help="target gfx arch (default: manifest default_arch)")
+    c.add_argument("--registry")
+    c.add_argument("--gh-token-file", help="file containing a GitHub PAT for private source repos")
+    c.add_argument("--no-cache", action="store_true")
+    c.add_argument("--dry-run", action="store_true")
+    c.set_defaults(func=cmd_containers)
+
+    return p
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

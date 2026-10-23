@@ -1,0 +1,69 @@
+/** Pipeline registry + CLI-level validation, kept out of main.nf so the
+ *  entrypoint script stays within Nextflow's strict script syntax. */
+class Rocbio {
+
+    static final Map<String, String> PIPELINES = [
+        germline_lr: 'Long read (ONT/HiFi): minimap2-GPU -> Clair3-ROCm',
+        germline_sr: 'Short read (Illumina): minibwa -> DeepVariant-ROCm'
+    ]
+
+    static String names() { PIPELINES.keySet().join(' | ') }
+
+    static String help(params, String version) {
+        def rows = PIPELINES.collect { k, v -> "      ${k.padRight(14)} ${v}" }.join('\n')
+        return """
+    rocbio ${version}
+
+    Usage:
+      nextflow run . -profile <engine>,<executor> --pipeline <name> --input <csv> --fasta <ref.fa>
+
+    Pipelines:
+${rows}
+
+    Required:
+      --pipeline        one of ${names()}
+      --input           samplesheet CSV (sample,platform,fastq_1[,fastq_2][,bed])
+      --fasta           reference FASTA
+
+    Common options:
+      --outdir          output directory              [${params.outdir}]
+      --platform        ont | hifi | ilmn             [${params.platform}]
+      --gfx_arch        target arch, e.g. gfx950      [manifest default]
+      --gpus_per_task   GPUs per GPU task             [${params.gpus_per_task}]
+      --gpu_maxforks    concurrent GPU tasks          [${params.gpu_maxforks}]
+      --gpu_binding     bind tasks to devices         [${params.gpu_binding}]
+      --gpu_lock_dir    node-local device lock dir    [${params.gpu_lock_dir}]
+      --markdup false   skip duplicate marking
+      --truth_vcf/--truth_bed   run the hap.py accuracy gate
+
+    Profiles:
+      engines   docker | podman | singularity | apptainer | native
+      executors local | slurm | k8s
+      extras    test | gpu_ci | debug
+    """.stripIndent()
+    }
+
+    /** Returns a list of human-readable problems; empty means valid. */
+    static List<String> problems(params) {
+        def errs = []
+        if( !params.pipeline )
+            errs << "--pipeline is required (one of: ${names()})"
+        else if( !PIPELINES.containsKey(params.pipeline) )
+            errs << "unknown --pipeline '${params.pipeline}'. Valid: ${names()}"
+        if( !params.input )
+            errs << "--input samplesheet is required"
+        if( (params.gpu_maxforks as int) < 1 )
+            errs << "--gpu_maxforks must be >= 1"
+        if( (params.gpus_per_task as int) < 1 )
+            errs << "--gpus_per_task must be >= 1"
+        if( params.truth_vcf && !params.truth_bed )
+            errs << "--truth_vcf requires --truth_bed"
+        return errs
+    }
+
+    /** One-line summary of the resolved GPU container set, logged at startup so a
+     *  wrong arch tag is obvious immediately instead of as a pull failure later. */
+    static String containerSummary(params) {
+        Containers.gpuTools(params).collect { "${it}=${Containers.image(it, params)}" }.join(', ')
+    }
+}

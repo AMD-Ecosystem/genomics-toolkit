@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "registry": "ghcr.io/amd-aioss/rocbio",
+  "rocm": "7.2.3",
+  "default_arch": "gfx950",
+  "supported_archs": [
+    "gfx942",
+    "gfx950"
+  ],
+  "_comment": [
+    "Single source of truth for container references, shared by Nextflow",
+    "(lib/Containers.groovy) and the build system (Makefile / rocbio containers).",
+    "GPU images are arch-tagged because ROCm code objects are not portable across",
+    "gfx targets; CPU images are not."
+  ],
+  "images": {
+    "base": {
+      "gpu": false,
+      "tag": "base-0.1.0",
+      "dockerfile": "containers/base/Dockerfile",
+      "context": ".",
+      "provides": [
+        "samtools",
+        "bcftools",
+        "htslib",
+        "python3",
+        "rocm-runtime"
+      ]
+    },
+    "minimap2": {
+      "gpu": true,
+      "tag": "minimap2-0.1.0",
+      "dockerfile": "containers/minimap2/Dockerfile",
+      "context": ".",
+      "source": {
+        "repo": "https://github.com/AMD-AIOSS/minimap2",
+        "ref": "amd-integration"
+      },
+      "provides": [
+        "minimap2",
+        "samtools"
+      ]
+    },
+    "minibwa": {
+      "gpu": true,
+      "tag": "minibwa-0.1.0",
+      "dockerfile": "containers/minibwa/Dockerfile",
+      "context": ".",
+      "source": {
+        "repo": "https://github.com/AMD-AIOSS/miniBWA",
+        "ref": "amd-integration-0.3"
+      },
+      "provides": [
+        "minibwa",
+        "samtools"
+      ]
+    },
+    "clair3": {
+      "gpu": true,
+      "tag": "clair3-0.1.0",
+      "dockerfile": "containers/clair3/Dockerfile",
+      "context": ".",
+      "source": {
+        "repo": "https://github.com/AMD-AIOSS/Clair3",
+        "ref": "main",
+        "upstream_dockerfile": "Dockerfile.amd"
+      },
+      "provides": [
+        "run_clair3.sh",
+        "torch-rocm",
+        "models"
+      ]
+    },
+    "deepvariant": {
+      "gpu": true,
+      "tag": "deepvariant-0.1.0",
+      "dockerfile": "containers/deepvariant/Dockerfile",
+      "context": ".",
+      "source": {
+        "repo": "https://github.com/AMD-AIOSS/deepvariant",
+        "ref": "amd-integration",
+        "upstream_dockerfile": "Dockerfile.rocm"
+      },
+      "provides": [
+        "run_deepvariant",
+        "tensorflow-rocm"
+      ]
+    },
+    "happy": {
+      "gpu": false,
+      "tag": "happy-0.1.0",
+      "dockerfile": "containers/happy/Dockerfile",
+      "context": ".",
+      "provides": [
+        "hap.py",
+        "rtg-tools"
+      ]
+    }
+  }
+}

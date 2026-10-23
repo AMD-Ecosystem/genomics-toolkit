@@ -1,0 +1,30 @@
+# local toolchain bootstrapped by `make tools`
+.tools/
+
+# nextflow runtime
+.nextflow/
+.nextflow.log*
+work/
+results/
+report-*.html
+timeline-*.html
+trace-*.txt
+dag-*.html
+
+# python
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+build/
+
+# reference / test data (large, fetched on demand)
+data/
+*.fa
+*.fa.gz
+*.fai
+*.mmi
+*.bam
+*.bai
+*.vcf.gz
+*.vcf.gz.tbi

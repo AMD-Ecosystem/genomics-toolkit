@@ -1,0 +1,51 @@
+/**
+ * Helpers for emitting the rocm-exec device-binding prefix into task scripts.
+ *
+ * Returns an empty string when binding is disabled or when the executor already
+ * fences devices for us (K8s device plugin, SLURM --gres), so the same module
+ * source works unchanged in every deployment.
+ */
+class Rocm {
+
+    static final Set<String> FENCED_EXECUTORS = ['k8s', 'awsbatch', 'google-batch'] as Set
+
+    static String bind(task, params, int slots = 0) {
+        if (!params.gpu_binding) return ''
+        if (task?.executor in FENCED_EXECUTORS) return ''
+        def n = slots > 0 ? slots : (params.gpus_per_task as int)
+        return "rocm-exec --slots ${n} --lock-dir '${params.gpu_lock_dir}' --var ${params.gpu_binding_var} --"
+    }
+
+    /** Clair3 pretrained model name for a sequencing platform. */
+    static String clair3Model(params, String platform) {
+        if (params.clair3_model) return params.clair3_model
+        switch (platform?.toLowerCase()) {
+            case 'ont' : return 'r1041_e82_400bps_sup_v520'
+            case 'hifi': return 'hifi_revio'
+            case 'ilmn': return 'ilmn'
+            default    : throw new IllegalArgumentException("rocbio: no default Clair3 model for platform '${platform}'")
+        }
+    }
+
+    /** DeepVariant --model_type for a sequencing platform. */
+    static String dvModelType(params, String platform) {
+        if (params.dv_model_type) return params.dv_model_type
+        switch (platform?.toLowerCase()) {
+            case 'ilmn': return 'WGS'
+            case 'wes' : return 'WES'
+            case 'hifi': return 'PACBIO'
+            case 'ont' : return 'ONT_R104'
+            default    : throw new IllegalArgumentException("rocbio: no default DeepVariant model for platform '${platform}'")
+        }
+    }
+
+    /** minimap2 preset for a sequencing platform. */
+    static String mm2Preset(String platform) {
+        switch (platform?.toLowerCase()) {
+            case 'ont' : return 'map-ont'
+            case 'hifi': return 'map-hifi'
+            case 'ilmn': return 'sr'
+            default    : throw new IllegalArgumentException("rocbio: no minimap2 preset for platform '${platform}'")
+        }
+    }
+}

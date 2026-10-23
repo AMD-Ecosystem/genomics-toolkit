@@ -1,0 +1,96 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Nextflow
+        run: |
+          curl -fsSL https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/
+      - name: Lint
+        run: |
+          python3 -c "import json;json.load(open('containers/manifest.json'))"
+          bash -n bin/rocm-exec
+          python3 -m py_compile bin/rocm-preflight rocbio tests/gen_testdata.py
+          nextflow -quiet run . --help -profile test
+
+  stub:
+    runs-on: ubuntu-latest
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        pipeline: [germline_lr, germline_sr]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Nextflow
+        run: |
+          curl -fsSL https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/
+      - name: Generate synthetic test data
+        run: python3 tests/gen_testdata.py --outdir tests/data
+      - name: Stub run ${{ matrix.pipeline }}
+        run: |
+          SHEET=tests/data/samplesheet_lr.csv
+          PLATFORM=ont
+          if [ "${{ matrix.pipeline }}" = "germline_sr" ]; then
+            SHEET=tests/data/samplesheet_sr.csv
+            PLATFORM=ilmn
+          fi
+          nextflow run . -profile test,native \
+            --pipeline ${{ matrix.pipeline }} \
+            --input "$SHEET" --platform "$PLATFORM" \
+            -stub-run -ansi-log false
+
+  # Runs only on a self-hosted AMD Instinct runner. Exercises the real kernels
+  # and the accuracy gate; this is the job that must stay green for a release.
+  gpu:
+    runs-on: [self-hosted, rocm]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: make tools
+      - name: Report host topology
+        run: ./rocbio doctor
+      - name: Preflight inside a container
+        run: ./bin/rocm-preflight --strict --out preflight.json
+      - name: Generate synthetic test data
+        run: make testdata
+      - name: Long-read lane on GPU
+        run: |
+          ARCH=$(python3 -c "import json;print(json.load(open('preflight.json'))['archs'][0])")
+          .tools/bin/nextflow run . -profile test,gpu_ci,docker,local \
+            --pipeline germline_lr --gfx_arch "$ARCH" -ansi-log false
+        env:
+          JAVA_HOME: ${{ github.workspace }}/.tools/jdk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rocbio-gpu-run
+          path: |
+            results-test/pipeline_info/
+            preflight.json

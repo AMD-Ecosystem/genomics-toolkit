@@ -1,0 +1,5 @@
+sample,platform,fastq_1,fastq_2,bed
+HG002_ont,ont,/data/HG002.ont.fastq.gz,,
+HG002_hifi,hifi,/data/HG002.hifi.fastq.gz,,
+HG003_wgs,ilmn,/data/HG003_R1.fastq.gz,/data/HG003_R2.fastq.gz,
+HG004_wes,ilmn,/data/HG004_R1.fastq.gz,/data/HG004_R2.fastq.gz,/data/exome_targets.bed
