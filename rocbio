@@ -246,23 +246,42 @@ def cmd_components(args: argparse.Namespace) -> int:
     if unknown:
         sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
 
+    if args.action == "sync":
+        return ensure_submodules(reg) or subprocess.call(
+            ["git", "submodule", "update", "--init", "--recursive", "--remote"]
+            if args.remote else ["git", "submodule", "update", "--init", "--recursive"],
+            cwd=ROOT)
+
     if args.action == "list":
+        subs = submodule_status(reg)
         print(f"\ninstalled in {image}\n")
         for n in names:
             c = comps[n]
+            sub = c.get("source", {}).get("submodule")
+            pin = subs.get(sub, ("not checked out", "-"))[0] if sub else c.get("source", {}).get("build", "")
             print(f"  {n:<13} {'GPU' if c['gpu'] else 'cpu':<4} {', '.join(c['provides'])}")
             print(f"  {'':<13} {'':<4} {c['role']}")
+            print(f"  {'':<13} {'':<4} source: {sub or 'n/a'} @ {pin}")
         print("\n  Use one directly:  rocbio components run <name> -- <args>")
         print("  Details:           rocbio components info <name>\n")
         return 0
 
     if args.action == "info":
+        subs = submodule_status(reg)
         for n in names:
             c = comps[n]
+            src = c.get("source", {})
             print(f"\n{'=' * 72}\n{n}  -  {c['role']}\n{'=' * 72}")
-            print(f"  repo      {c['repo']}" + (f"  ({c['branch']})" if c.get("branch") else ""))
-            src = c.get("source_image")
-            print(f"  built by  {src}" if src else f"  installed via  {c.get('install', 'base image')}")
+            if src.get("submodule"):
+                pin, dirty = subs.get(src["submodule"], ("not checked out", "-"))
+                print(f"  repo      {src['repo']}  ({src['branch']})")
+                print(f"  submodule {src['submodule']} @ {pin}" + ("  [MODIFIED]" if dirty == "+" else ""))
+                print(f"  built by  {src['build']}" +
+                      (f" ({src['dockerfile']})" if src.get("dockerfile") else ""))
+            else:
+                print(f"  installed via  {src.get('build', 'base image')}")
+                if src.get("prebuilt_image"):
+                    print(f"  image     {src['prebuilt_image']}  (runs from its own container)")
             print(f"  provides  {', '.join(c['provides'])}")
             print(f"  docs      {c['docs']}")
             if c.get("note"):
@@ -338,14 +357,22 @@ def cmd_image(args: argparse.Namespace) -> int:
         "--build-arg", f"ROCM_VERSION={reg['rocm']}",
     ]
     if args.base:
-        build += ["--build-arg", f"BASE_IMAGE={args.base}"]
-    for name, spec in reg["components"].items():
-        src = spec.get("source_image")
-        if not src:
-            continue
-        if spec.get("source_arch_tagged"):
-            src = f"{src}-{arch}"
-        build += ["--build-arg", f"{name.upper().replace('.', '_')}_IMAGE={src}"]
+        build += ["--build-arg", f"BASE_IMAGE={args.base}", "--build-arg", f"BUILDER_IMAGE={args.base}"]
+
+    if args.target == "full":
+        if not args.dry_run and ensure_submodules(reg) != 0:
+            return 1
+        # components that own a Dockerfile are built first and passed in by tag
+        for name, spec in reg["components"].items():
+            src = spec.get("source", {})
+            if src.get("build") != "dockerfile":
+                continue
+            ctag = component_tag(name, arch)
+            if not args.dry_run and not args.skip_components:
+                if build_component(name, spec, arch, args) != 0:
+                    return 1
+            build += ["--build-arg", f"{name.upper()}_IMAGE={ctag}"]
+
     if args.no_cache:
         build += ["--no-cache"]
     build += [str(ROOT)]
@@ -354,6 +381,67 @@ def cmd_image(args: argparse.Namespace) -> int:
     env["DOCKER_BUILDKIT"] = "1"          # required: prunes unused component stages
     print("rocbio:", " ".join(build), flush=True)
     return 0 if args.dry_run else subprocess.call(build, cwd=ROOT, env=env)
+
+
+def component_tag(name: str, arch: str) -> str:
+    return f"rocbio-component/{name}:{arch}"
+
+
+def build_component(name: str, spec: dict, arch: str, args) -> int:
+    """Build a component's own Dockerfile from its submodule."""
+    src = spec["source"]
+    ctx = ROOT / src["submodule"]
+    dockerfile = ctx / src["dockerfile"]
+    if not dockerfile.is_file():
+        print(f"rocbio: {dockerfile} missing - is the submodule initialised?", file=sys.stderr)
+        return 1
+
+    cmd = [
+        "docker", "build",
+        "-f", str(dockerfile),
+        "-t", component_tag(name, arch),
+    ]
+    if src.get("arch_build_arg"):
+        cmd += ["--build-arg", f"{src['arch_build_arg']}={arch}"]
+    if args.no_cache:
+        cmd += ["--no-cache"]
+    cmd += [str(ctx)]
+
+    env = os.environ.copy()
+    env["DOCKER_BUILDKIT"] = "1"
+    print(f"rocbio: building component {name}\n       " + " ".join(cmd), flush=True)
+    return subprocess.call(cmd, cwd=ROOT, env=env)
+
+
+def ensure_submodules(reg: dict) -> int:
+    """Initialise any component submodule that is not checked out yet."""
+    missing = []
+    for name, spec in reg["components"].items():
+        sub = spec.get("source", {}).get("submodule")
+        if sub and not (ROOT / sub / ".git").exists():
+            missing.append((name, sub))
+    if not missing:
+        return 0
+    print(f"rocbio: initialising submodules: {', '.join(n for n, _ in missing)}", flush=True)
+    return subprocess.call(
+        ["git", "submodule", "update", "--init", "--recursive"] + [s for _, s in missing],
+        cwd=ROOT,
+    )
+
+
+def submodule_status(reg: dict) -> dict:
+    """path -> short commit, for provenance reporting."""
+    out = {}
+    try:
+        raw = subprocess.run(["git", "submodule", "status", "--recursive"],
+                             cwd=ROOT, capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return out
+    for line in raw.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2:
+            out[parts[1]] = (parts[0].lstrip("+-U")[:12], line.strip()[0] if line[:1] in "+-U" else " ")
+    return out
 
 
 def _device_gids() -> list[int]:
@@ -393,7 +481,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     for name, desc in [
         ("germline-lr", "long-read germline: minimap2-GPU -> Clair3-ROCm"),
-        ("germline-sr", "short-read germline: minibwa -> DeepVariant-ROCm"),
+        ("germline-sr", "short-read germline: minimap2 -x sr -> DeepVariant-ROCm"),
     ]:
         sp = sub.add_parser(name, help=desc)
         sp.add_argument("--input", required=True, help="samplesheet CSV")
@@ -413,11 +501,13 @@ def build_parser() -> argparse.ArgumentParser:
         sp.set_defaults(func=cmd_run)
 
     c = sub.add_parser("components", help="list / inspect / verify / run the installed components")
-    c.add_argument("action", choices=["list", "info", "verify", "pull", "run"])
+    c.add_argument("action", choices=["list", "info", "verify", "sync", "pull", "run"])
     c.add_argument("names", nargs="*", help="component names (default: all)")
     c.add_argument("--arch", help="target gfx arch (default: registry default_arch)")
     c.add_argument("--mirror", help="rewrite the image registry host, e.g. an air-gapped mirror")
     c.add_argument("--image", help="ad-hoc image override (e.g. a local dev build)")
+    c.add_argument("--remote", action="store_true",
+                   help="with `sync`, advance submodules to their tracked branch tip")
     c.add_argument("--dry-run", action="store_true")
     c.set_defaults(func=cmd_components)
 
@@ -429,6 +519,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--base", help="override BASE_IMAGE")
     i.add_argument("--mirror")
     i.add_argument("--no-cache", action="store_true")
+    i.add_argument("--skip-components", action="store_true",
+                   help="assume component images are already built locally")
     i.add_argument("--dry-run", action="store_true")
     i.set_defaults(func=cmd_image)
 

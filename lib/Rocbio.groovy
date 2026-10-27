@@ -4,7 +4,7 @@ class Rocbio {
 
     static final Map<String, String> PIPELINES = [
         germline_lr: 'Long read (ONT/HiFi): minimap2-GPU -> Clair3-ROCm',
-        germline_sr: 'Short read (Illumina): minibwa -> DeepVariant-ROCm'
+        germline_sr: 'Short read (Illumina): minimap2 -x sr -> DeepVariant-ROCm'
     ]
 
     static String names() { PIPELINES.keySet().join(' | ') }

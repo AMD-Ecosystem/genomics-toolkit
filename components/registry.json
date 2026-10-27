@@ -1,122 +1,177 @@
 {
-  "schema": 3,
+  "schema": 4,
   "_comment": [
     "rocbio ships as ONE self-contained container with every component installed.",
     "",
     "  docker run rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam   # individual",
     "  docker run rocbio rocbio germline-lr --input samples.csv ...          # integrated",
     "",
-    "Both use the same binaries in the same image, so a result reproduced one way",
-    "reproduces the other, and there is exactly one artefact to validate, sign and",
-    "ship to a regulated site.",
+    "Component SOURCE is tracked as git submodules under components/src, so the",
+    "exact commit behind every binary is recorded in this repo's history and a",
+    "build is reproducible from a single `git clone --recursive`.",
     "",
-    "Components still own their repos and release cadence: each is COPY --from'd",
-    "out of the image that its own repo publishes (see source_image). Upgrading a",
-    "component is a one-line change here plus a rebuild - no source build of that",
-    "component happens in this repo.",
+    "Two build strategies, chosen per component:",
+    "  build=dockerfile  the component ships its own Dockerfile and owns its",
+    "                    runtime (big ML stacks: Clair3/PyTorch, DeepVariant/TF).",
+    "                    We build that image and COPY --from it.",
+    "  build=cmake|make  plain C/C++ tools compiled in a builder stage here.",
     "",
-    "The image is arch-tagged because ROCm code objects are not portable across",
-    "gfx targets."
+    "Clair3 uses UPSTREAM HKU-BAL/Clair3 main: the AMD/ROCm enablement is merged",
+    "there, so no fork is needed.",
+    "",
+    "Set `prebuilt_image` on a component to skip building it and pull a published",
+    "image instead."
   ],
-
   "rocm": "7.2.3",
   "default_arch": "gfx950",
-  "supported_archs": ["gfx942", "gfx950"],
-
+  "supported_archs": [
+    "gfx942",
+    "gfx950"
+  ],
   "image": {
     "name": "ghcr.io/amd-aioss/rocbio",
     "version": "0.1.0",
-    "arch_tagged": true,
-    "base": "rocm/dev-ubuntu-24.04"
+    "arch_tagged": true
   },
-
   "components": {
     "minimap2": {
       "gpu": true,
-      "source_image": "ghcr.io/amd-aioss/minimap2:2.28-rocm7.2.3",
-      "source_arch_tagged": true,
-      "copy": [["/opt/minimap2", "/opt/minimap2"]],
+      "role": "Aligner for both lanes: HIP-accelerated chaining/alignment for long reads, -x sr for Illumina",
+      "provides": [
+        "minimap2"
+      ],
+      "prefix": "/opt/minimap2",
       "path": "/opt/minimap2/bin",
-      "repo": "https://github.com/AMD-AIOSS/minimap2",
-      "branch": "amd-integration",
-      "role": "Long-read aligner; HIP-accelerated chaining and alignment",
-      "provides": ["minimap2"],
       "verify": "minimap2 --version",
       "standalone": "minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam",
-      "docs": "https://github.com/AMD-AIOSS/minimap2/blob/amd-integration/USAGE.md"
-    },
-    "minibwa": {
-      "gpu": true,
-      "source_image": "ghcr.io/amd-aioss/minibwa:0.3-rocm7.2.3",
-      "source_arch_tagged": true,
-      "copy": [["/usr/local/bin/minibwa", "/opt/minibwa/bin/minibwa"]],
-      "path": "/opt/minibwa/bin",
-      "repo": "https://github.com/AMD-AIOSS/miniBWA",
-      "branch": "amd-integration-0.3",
-      "role": "Short-read aligner (bwa-mem successor)",
-      "provides": ["minibwa"],
-      "verify": "minibwa 2>&1 | head -1",
-      "standalone": "minibwa index ref.fa && minibwa map -t8 ref.fa r1.fq r2.fq > aln.sam",
-      "docs": "https://github.com/AMD-AIOSS/miniBWA"
+      "docs": "https://github.com/AMD-AIOSS/minimap2/blob/amd-integration-2.31/BUILD_GUIDE.md",
+      "source": {
+        "submodule": "components/src/minimap2",
+        "repo": "git@amd.github.com:AMD-AIOSS/minimap2.git",
+        "branch": "amd-integration-2.31",
+        "recursive": true,
+        "private": true,
+        "build": "cmake",
+        "cmake_args": [
+          "-DGPU=AMD",
+          "-DCMAKE_BUILD_TYPE=Release"
+        ],
+        "arch_flag": "-DGPUARCH="
+      }
     },
     "clair3": {
       "gpu": true,
-      "source_image": "ghcr.io/amd-aioss/clair3:2.0.3-rocm7.2.3",
-      "source_arch_tagged": true,
-      "copy": [
-        ["/opt/clair3", "/opt/clair3"],
-        ["/opt/models", "/opt/models"],
-        ["/opt/pypy", "/opt/pypy"]
-      ],
-      "path": "/opt/clair3:/opt/clair3/bin:/opt/pypy/bin",
-      "repo": "https://github.com/AMD-AIOSS/Clair3",
-      "branch": "main",
       "role": "Long-read germline small-variant caller (PyTorch-ROCm)",
-      "provides": ["run_clair3.sh", "run_clair3.py"],
+      "provides": [
+        "run_clair3.sh",
+        "run_clair3.py"
+      ],
       "model_dir": "/opt/models",
+      "path": "/opt/venv/bin:/opt/bin",
+      "copy": [
+        [
+          "/opt/venv",
+          "/opt/venv"
+        ],
+        [
+          "/opt/bin",
+          "/opt/bin"
+        ],
+        [
+          "/opt/models",
+          "/opt/models"
+        ]
+      ],
       "verify": "run_clair3.sh --help > /dev/null",
       "standalone": "run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --model_path=/opt/models/r1041_e82_400bps_sup_v520 --output=out --use_gpu",
-      "docs": "https://github.com/AMD-AIOSS/Clair3/blob/main/docs/gpu_quick_start.md"
+      "docs": "https://github.com/HKU-BAL/Clair3/blob/main/docs/gpu_quick_start.md",
+      "note": "Upstream main carries the AMD/ROCm enablement (merged 2026-10-26); there is no release tag with it yet, so this tracks mainline. Its Dockerfile.amd installs ROCm via pip wheels (torch[device-gfxNNN]), so the arch is baked at build time.",
+      "source": {
+        "submodule": "components/src/clair3",
+        "repo": "https://github.com/HKU-BAL/Clair3.git",
+        "branch": "main",
+        "recursive": false,
+        "private": false,
+        "build": "dockerfile",
+        "dockerfile": "Dockerfile.amd",
+        "arch_build_arg": "GFX_ARCH"
+      }
     },
     "deepvariant": {
       "gpu": true,
-      "source_image": "ghcr.io/amd-aioss/deepvariant:1.10.0-rocm7.2.3",
-      "source_arch_tagged": true,
-      "copy": [["/opt/deepvariant", "/opt/deepvariant"]],
-      "path": "/opt/deepvariant/bin",
-      "repo": "https://github.com/AMD-AIOSS/deepvariant",
-      "branch": "amd-integration",
       "role": "Short-read / HiFi / ONT germline caller (TensorFlow-ROCm)",
-      "provides": ["run_deepvariant"],
+      "provides": [
+        "run_deepvariant"
+      ],
+      "path": "/opt/deepvariant/bin",
+      "copy": [
+        [
+          "/opt/deepvariant",
+          "/opt/deepvariant"
+        ]
+      ],
       "verify": "run_deepvariant --helpshort > /dev/null",
       "standalone": "run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
-      "docs": "https://github.com/AMD-AIOSS/deepvariant"
+      "docs": "https://github.com/AMD-AIOSS/deepvariant",
+      "source": {
+        "submodule": "components/src/deepvariant",
+        "repo": "git@amd.github.com:AMD-AIOSS/deepvariant.git",
+        "branch": "amd-integration",
+        "recursive": false,
+        "private": true,
+        "build": "dockerfile",
+        "dockerfile": "Dockerfile.rocm",
+        "arch_build_arg": "GFX_ARCH"
+      }
     },
     "samtools": {
       "gpu": false,
-      "source_image": null,
-      "install": "apt",
-      "repo": "https://github.com/samtools/samtools",
       "role": "BAM/CRAM staging: faidx, sort, markdup, index, stats",
-      "provides": ["samtools", "bcftools", "tabix", "bgzip"],
+      "provides": [
+        "samtools",
+        "bcftools",
+        "tabix",
+        "bgzip"
+      ],
       "verify": "samtools --version | head -1",
       "standalone": "samtools sort -@8 -o sorted.bam in.bam",
       "docs": "http://www.htslib.org/doc/samtools.html",
-      "note": "CPU-bound today; these are the fq2bam stages awaiting a GPU implementation. See docs/architecture.md, 'the rocbam gap'."
+      "note": "CPU-bound today; these are the fq2bam stages awaiting a GPU implementation. See docs/architecture.md, 'the rocbam gap'.",
+      "source": {
+        "build": "apt",
+        "packages": [
+          "samtools",
+          "bcftools",
+          "tabix"
+        ]
+      }
     },
     "happy": {
       "gpu": false,
-      "source_image": "jmcdani20/hap.py:v0.3.12",
-      "source_arch_tagged": false,
-      "copy": [["/opt/hap.py", "/opt/hap.py"], ["/opt/rtg-tools", "/opt/rtg-tools"]],
-      "path": "/opt/hap.py/bin:/opt/rtg-tools",
-      "repo": "https://github.com/Illumina/hap.py",
       "role": "Variant concordance against a truth set (the accuracy gate)",
-      "provides": ["hap.py", "rtg"],
+      "provides": [
+        "hap.py",
+        "rtg"
+      ],
+      "path": "/opt/hap.py/bin:/opt/rtg-tools",
+      "copy": [
+        [
+          "/opt/hap.py",
+          "/opt/hap.py"
+        ],
+        [
+          "/opt/rtg-tools",
+          "/opt/rtg-tools"
+        ]
+      ],
       "verify": "hap.py --version",
       "standalone": "hap.py truth.vcf.gz query.vcf.gz -f conf.bed -r ref.fa -o happy --engine vcfeval",
       "docs": "https://github.com/Illumina/hap.py",
-      "note": "Vendor-neutral by design: concordance numbers produced on vendor-accelerated tooling are not credible."
+      "note": "Vendor-neutral by design: concordance numbers produced on vendor-accelerated tooling are not credible.",
+      "source": {
+        "build": "prebuilt",
+        "prebuilt_image": "jmcdani20/hap.py:v0.3.12"
+      }
     }
   }
 }

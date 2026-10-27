@@ -25,30 +25,55 @@ way.
 
 ## What is inside
 
-| Component | Source repo | Role |
+| Component | Source | Role |
 |---|---|---|
-| `minimap2` | [AMD-AIOSS/minimap2](https://github.com/AMD-AIOSS/minimap2) | long-read aligner, HIP chain + align |
-| `minibwa` | [AMD-AIOSS/miniBWA](https://github.com/AMD-AIOSS/miniBWA) | short-read aligner |
-| `clair3` | [AMD-AIOSS/Clair3](https://github.com/AMD-AIOSS/Clair3) | long-read caller (PyTorch-ROCm) |
-| `deepvariant` | [AMD-AIOSS/deepvariant](https://github.com/AMD-AIOSS/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
-| `samtools` | upstream | BAM staging |
-| `happy` | Illumina | accuracy gate |
+| `minimap2` | [AMD-AIOSS/minimap2](https://github.com/AMD-AIOSS/minimap2) `amd-integration-2.31` | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
+| `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `main` | long-read caller (PyTorch-ROCm) |
+| `deepvariant` | [AMD-AIOSS/deepvariant](https://github.com/AMD-AIOSS/deepvariant) `amd-integration` | short-read/HiFi/ONT caller (TF-ROCm) |
+| `samtools` | distro package | BAM staging |
 | Nextflow + pipelines | this repo | the integration layer |
 
-Components are **not built here**. Each is `COPY --from`'d out of the image that
-its own repo publishes, so component repos keep their own release cadence while
-the end user still gets a single artefact. Upgrading a component is a one-line
-change in [`components/registry.json`](components/registry.json) plus a rebuild.
+`hap.py` (the accuracy gate) deliberately runs from its **own** upstream
+container, not this image: concordance numbers produced on vendor-assembled
+tooling are not credible.
+
+> **Clair3 tracks upstream mainline.** The AMD/ROCm enablement was merged into
+> `HKU-BAL/Clair3` main, so there is no fork — and no release tag carrying it
+> yet, so do not pin to a tag.
+
+> **miniBWA is currently excluded** (not yet stable). minimap2's `sr` preset
+> covers the short-read lane in the meantime.
+
+## Component source
+
+Source is tracked as **git submodules** under `components/src`, so the exact
+commit behind every binary is recorded in this repo's history and a build is
+reproducible from one `git clone --recursive`.
 
 ```bash
-rocbio components list            # what is installed
-rocbio components info clair3     # repo, provenance, how to run it alone
-rocbio components verify          # assert every component is callable
+git clone --recursive <this repo>
+rocbio components sync            # initialise / update submodules
+rocbio components sync --remote   # advance to each tracked branch tip
+rocbio components list            # shows the pinned commit per component
 ```
 
+AMD-AIOSS submodules use the `amd.github.com` SSH alias, matching what CI
+authenticates with. Add to `~/.ssh/config`:
+
 ```
-FASTQ ──► minimap2-GPU ──► sort ────────────► Clair3-ROCm      ──► VCF  (long read)
-FASTQ ──► minibwa      ──► sort/markdup ────► DeepVariant-ROCm ──► VCF  (short read)
+Host amd.github.com
+    HostName github.com
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/<your-amd-key>
+```
+
+Components are **not vendored**: Clair3 and DeepVariant are built from the
+Dockerfiles they ship (`Dockerfile.amd`, `Dockerfile.rocm`) so each owns its own
+ML runtime; minimap2 is a plain CMake project compiled in a builder stage.
+
+```
+FASTQ ──► minimap2-GPU (map-ont) ──► sort ─────────────► Clair3-ROCm      ──► VCF  (long read)
+FASTQ ──► minimap2    (-x sr)    ──► sort/markdup ─────► DeepVariant-ROCm ──► VCF  (short read)
                                                    └──► hap.py vs GIAB ──► F1 gate
 ```
 
@@ -139,7 +164,7 @@ ghcr.io/amd-aioss/rocbio:0.1.0-rocm7.2.3-gfx950
 ```
 main.nf                   entry point, pipeline selection
 nextflow.config           params, profiles, tracing
-components/registry.json  what is installed in the image, and where it comes from
+components/registry.json  what is installed, and which submodule it builds from\ncomponents/src/          component source, as git submodules
 containers/Dockerfile     the self-contained image (targets: integration, full)
 conf/
   base.config             resource labels

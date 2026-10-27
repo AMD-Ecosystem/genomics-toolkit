@@ -8,7 +8,7 @@ include { ALIGN_AND_PREP    } from '../subworkflows/local/align_and_prep'
 include { BENCHMARK_VCF     } from '../subworkflows/local/benchmark_vcf'
 
 /*
- * Short-read germline lane: FASTQ -> minibwa -> sort/markdup -> DeepVariant-ROCm
+ * Short-read germline lane: FASTQ -> minimap2 (-x sr) -> sort/markdup -> DeepVariant-ROCm
  *
  * Direct Parabricks `fq2bam + deepvariant` analogue. The sort/markdup/BQSR block
  * is CPU today - see docs/architecture.md, "the rocbam gap".
@@ -19,20 +19,23 @@ workflow GERMLINE_SHORTREAD {
     ch_versions = Channel.empty()
 
     if (!Rocbio.flag(params.skip_preflight)) {
-        ROCM_PREFLIGHT(Channel.of('minibwa', 'deepvariant'))
+        ROCM_PREFLIGHT(Channel.of('minimap2', 'deepvariant'))
         ch_versions = ch_versions.mix(ROCM_PREFLIGHT.out.versions)
     }
 
     INPUT_CHECK(params.input, 'ilmn')
 
-    PREPARE_REFERENCE('minibwa', null)
+    // minimap2 covers short reads too, via the `sr` preset
+    def preset = Rocm.mm2Preset('ilmn')
+
+    PREPARE_REFERENCE(preset)
     ch_versions = ch_versions.mix(PREPARE_REFERENCE.out.versions)
 
     ALIGN_AND_PREP(
         INPUT_CHECK.out.reads,
-        'minibwa',
         PREPARE_REFERENCE.out.aligner_index,
-        null
+        preset,
+        true
     )
     ch_versions = ch_versions.mix(ALIGN_AND_PREP.out.versions)
 

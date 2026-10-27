@@ -28,14 +28,16 @@ workflow GERMLINE_LONGREAD {
 
     def preset = Rocm.mm2Preset(params.platform)
 
-    PREPARE_REFERENCE('minimap2', preset)
+    PREPARE_REFERENCE(preset)
     ch_versions = ch_versions.mix(PREPARE_REFERENCE.out.versions)
 
+    // long reads start at effectively random positions, so position-based
+    // duplicate marking only destroys real coverage
     ALIGN_AND_PREP(
         INPUT_CHECK.out.reads,
-        'minimap2',
         PREPARE_REFERENCE.out.aligner_index,
-        preset
+        preset,
+        false
     )
     ch_versions = ch_versions.mix(ALIGN_AND_PREP.out.versions)
 

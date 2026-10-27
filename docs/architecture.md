@@ -40,7 +40,7 @@ graph TB
     IMG["containers/Dockerfile · targets: integration | full<br/>components COPY --from their own repos' released images"]
   end
   subgraph L2["L2 · Components (own repos, own release cadence)"]
-    MM2["minimap2-gpu"]; MBWA["minibwa"]; C3["Clair3 ROCm"]; DV["DeepVariant ROCm"]; ST["samtools"]
+    MM2["minimap2-gpu"]; C3["Clair3 ROCm"]; DV["DeepVariant ROCm"]; ST["samtools"]
   end
   subgraph L1["L1 · Primitives"]
     HIP["HIP kernels (seed/chain/SW)"]; FW["PyTorch-ROCm · TF-ROCm · MIOpen · rocBLAS"]
@@ -114,7 +114,7 @@ Parabricks coverage vs what exists in AMD-AIOSS today:
 | `deepvariant` | ✅ ROCm (`Dockerfile.rocm`, TF-ROCm) |
 | — *(no Parabricks equivalent)* | ✅ Clair3-ROCm, PyTorch — the lane where ROCm leads |
 | `deeptrio`, `deepsomatic`, pangenome-aware DV | ⚠️ images exist upstream, not yet wired into a lane |
-| `fq2bam` short-read align | ⚠️ minibwa; GPU seeding/extension incomplete |
+| `fq2bam` short-read align | ⚠️ minimap2 `-x sr`; miniBWA excluded until stable |
 | `fq2bam` sort + markdup + BQSR | ❌ **the rocbam gap** — CPU samtools today |
 | `haplotypecaller`, `mutect2` | ❌ no GATK-replacement caller |
 | `bammetrics`, `collectmultiplemetrics` | ❌ partial (samtools stats/flagstat only) |
@@ -146,5 +146,5 @@ Scope of the missing piece — a HIP library (`rocbam`) providing:
 |---|---|
 | 1 | Long-read lane productized: minimap2-GPU → Clair3-ROCm, one container set, GIAB gate green in CI |
 | 2 | `rocbam` sort + markdup + index; wire into both lanes |
-| 3 | minibwa GPU seeding/extension + BQSR → `fq2bam` parity |
+| 3 | miniBWA stabilised, GPU seeding/extension + BQSR → `fq2bam` parity |
 | 4 | DeepSomatic/DeepTrio lanes, joint genotyping, full BAM metrics |

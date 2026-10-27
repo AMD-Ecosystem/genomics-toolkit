@@ -57,10 +57,15 @@ class Components {
     }
 
     static String image(String name, params) {
-        spec(name, params)                       // validates the component exists
+        def c = spec(name, params)
         def key = "component_image_${name}".toString()
         if( params.containsKey(key) && params[key] )
             return params[key].toString()
+        // hap.py stays out of the rocbio image: the accuracy gate must not run
+        // on vendor-assembled tooling to be credible
+        def prebuilt = c.source?.prebuilt_image
+        if( prebuilt )
+            return prebuilt.toString()
         return unified(params)
     }
 
