@@ -57,15 +57,33 @@ rocbio components sync --remote   # advance to each tracked branch tip
 rocbio components list            # shows the pinned commit per component
 ```
 
-AMD-AIOSS submodules use the `amd.github.com` SSH alias, matching what CI
-authenticates with. Add to `~/.ssh/config`:
+AMD-AIOSS submodules use **plain `git@github.com:` SSH URLs**, matching the
+deploy key CI authenticates with. If your default github.com SSH key belongs to
+a different account, those repos will 404 — pick one of:
+
+```bash
+# A. explicit key, no config at all (also works for the initial clone)
+make submodules SSH_KEY=~/.ssh/<your-amd-key>
+export ROCBIO_SSH_KEY=~/.ssh/<your-amd-key>    # or set it once per shell
+
+# B. local URL rewrite onto an ssh_config alias, applied to every git command
+git config --global \
+    url."git@amd.github.com:AMD-AIOSS/".insteadOf "git@github.com:AMD-AIOSS/"
+```
+
+For **B**, add the alias to `~/.ssh/config`:
 
 ```
 Host amd.github.com
     HostName github.com
     PreferredAuthentications publickey
     IdentityFile ~/.ssh/<your-amd-key>
+    IdentitiesOnly yes
 ```
+
+> Git 2.36's `includeIf "hasconfig:remote.*.url:"` would select the key
+> automatically, but it is unavailable on git 2.34 and does not apply to the
+> initial clone, which is exactly when you need it.
 
 Components are **not vendored**: Clair3 and DeepVariant are built from the
 Dockerfiles they ship (`Dockerfile.amd`, `Dockerfile.rocm`) so each owns its own

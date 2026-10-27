@@ -247,10 +247,14 @@ def cmd_components(args: argparse.Namespace) -> int:
         sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
 
     if args.action == "sync":
-        return ensure_submodules(reg) or subprocess.call(
-            ["git", "submodule", "update", "--init", "--recursive", "--remote"]
-            if args.remote else ["git", "submodule", "update", "--init", "--recursive"],
-            cwd=ROOT)
+        key = args.ssh_key or os.environ.get("ROCBIO_SSH_KEY")
+        rc = ensure_submodules(reg, key)
+        if rc:
+            return rc
+        cmd = ["git"] + git_ssh_args(key) + ["submodule", "update", "--init", "--recursive"]
+        if args.remote:
+            cmd.append("--remote")
+        return subprocess.call(cmd, cwd=ROOT)
 
     if args.action == "list":
         subs = submodule_status(reg)
@@ -360,7 +364,7 @@ def cmd_image(args: argparse.Namespace) -> int:
         build += ["--build-arg", f"BASE_IMAGE={args.base}", "--build-arg", f"BUILDER_IMAGE={args.base}"]
 
     if args.target == "full":
-        if not args.dry_run and ensure_submodules(reg) != 0:
+        if not args.dry_run and ensure_submodules(reg, os.environ.get("ROCBIO_SSH_KEY")) != 0:
             return 1
         # components that own a Dockerfile are built first and passed in by tag
         for name, spec in reg["components"].items():
@@ -413,7 +417,21 @@ def build_component(name: str, spec: dict, arch: str, args) -> int:
     return subprocess.call(cmd, cwd=ROOT, env=env)
 
 
-def ensure_submodules(reg: dict) -> int:
+def git_ssh_args(ssh_key: str | None) -> list[str]:
+    """Force a specific SSH key for the clone/fetch.
+
+    AMD-AIOSS submodules use plain github.com URLs. If your default github.com
+    key belongs to a different account those repos 404, so allow pointing at the
+    right key without any global config. git 2.36's
+    `includeIf hasconfig:remote.*.url` would do this automatically, but it is not
+    available here (git 2.34) and does not apply to the initial clone anyway.
+    """
+    if not ssh_key:
+        return []
+    return ["-c", f"core.sshCommand=ssh -i {ssh_key} -o IdentitiesOnly=yes"]
+
+
+def ensure_submodules(reg: dict, ssh_key: str | None = None) -> int:
     """Initialise any component submodule that is not checked out yet."""
     missing = []
     for name, spec in reg["components"].items():
@@ -424,7 +442,8 @@ def ensure_submodules(reg: dict) -> int:
         return 0
     print(f"rocbio: initialising submodules: {', '.join(n for n, _ in missing)}", flush=True)
     return subprocess.call(
-        ["git", "submodule", "update", "--init", "--recursive"] + [s for _, s in missing],
+        ["git"] + git_ssh_args(ssh_key)
+        + ["submodule", "update", "--init", "--recursive"] + [s for _, s in missing],
         cwd=ROOT,
     )
 
@@ -508,6 +527,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--image", help="ad-hoc image override (e.g. a local dev build)")
     c.add_argument("--remote", action="store_true",
                    help="with `sync`, advance submodules to their tracked branch tip")
+    c.add_argument("--ssh-key", dest="ssh_key",
+                   help="SSH key for the AMD-AIOSS submodules (env: ROCBIO_SSH_KEY)")
     c.add_argument("--dry-run", action="store_true")
     c.set_defaults(func=cmd_components)
 
