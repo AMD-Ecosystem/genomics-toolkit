@@ -316,6 +316,19 @@ def cmd_components(args: argparse.Namespace) -> int:
             print("rocbio: one or more components are not callable in this image", file=sys.stderr)
         return 1 if rc_all else 0
 
+    if args.action == "build":
+        ensure_submodules(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"))
+        buildable = [n for n in names
+                     if comps[n].get("source", {}).get("build") in ("dockerfile", "cmake")]
+        if not buildable:
+            sys.exit(f"rocbio: none of {names} are separately buildable")
+        for n in buildable:
+            rc = build_component(n, comps[n], arch, args)
+            if rc:
+                return rc
+            print(f"rocbio: built {component_tag(n, arch)}", flush=True)
+        return 0
+
     if args.action == "pull":
         print(f"rocbio: pulling {image}", flush=True)
         return 0 if args.dry_run else subprocess.call(["docker", "pull", image])
@@ -338,7 +351,7 @@ def cmd_image(args: argparse.Namespace) -> int:
     reg = registry()
     arch = args.arch or reg["default_arch"]
     image = unified_image(reg, arch, args.mirror)
-    tag = image if args.target == "full" else f"{image}-integration"
+    tag = image if args.target == "full" else f"{image}-{args.target}"
 
     if args.action == "ref":
         print(tag)
@@ -361,15 +374,19 @@ def cmd_image(args: argparse.Namespace) -> int:
         "--build-arg", f"ROCM_VERSION={reg['rocm']}",
     ]
     if args.base:
-        build += ["--build-arg", f"BASE_IMAGE={args.base}", "--build-arg", f"BUILDER_IMAGE={args.base}"]
+        build += ["--build-arg", f"BASE_IMAGE={args.base}"]
+    if getattr(args, "builder", None):
+        build += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
 
-    if args.target == "full":
+    if args.target in ("lr", "full"):
         if not args.dry_run and ensure_submodules(reg, os.environ.get("ROCBIO_SSH_KEY")) != 0:
             return 1
-        # components that own a Dockerfile are built first and passed in by tag
-        for name, spec in reg["components"].items():
-            src = spec.get("source", {})
-            if src.get("build") != "dockerfile":
+        # the long-read lane does not need DeepVariant, which is a multi-hour
+        # Bazel build - don't make it a prerequisite for shipping that lane
+        needed = {"lr": ["clair3"], "full": ["clair3", "deepvariant"]}[args.target]
+        for name in needed:
+            spec = reg["components"][name]
+            if spec.get("source", {}).get("build") != "dockerfile":
                 continue
             ctag = component_tag(name, arch)
             if not args.dry_run and not args.skip_components:
@@ -392,28 +409,41 @@ def component_tag(name: str, arch: str) -> str:
 
 
 def build_component(name: str, spec: dict, arch: str, args) -> int:
-    """Build a component's own Dockerfile from its submodule."""
+    """Build one component image from its submodule."""
     src = spec["source"]
     ctx = ROOT / src["submodule"]
-    dockerfile = ctx / src["dockerfile"]
-    if not dockerfile.is_file():
-        print(f"rocbio: {dockerfile} missing - is the submodule initialised?", file=sys.stderr)
-        return 1
-
-    cmd = [
-        "docker", "build",
-        "-f", str(dockerfile),
-        "-t", component_tag(name, arch),
-    ]
-    if src.get("arch_build_arg"):
-        cmd += ["--build-arg", f"{src['arch_build_arg']}={arch}"]
-    if args.no_cache:
-        cmd += ["--no-cache"]
-    cmd += [str(ctx)]
-
     env = os.environ.copy()
     env["DOCKER_BUILDKIT"] = "1"
+
+    if src["build"] == "cmake":
+        # compiled by a stage in our own Dockerfile, not the component's
+        cmd = [
+            "docker", "build", "-f", str(ROOT / "containers" / "Dockerfile"),
+            "--target", f"build-{name}", "-t", component_tag(name, arch),
+            "--build-arg", f"GFX_ARCH={arch}",
+        ]
+        if getattr(args, "builder", None):
+            cmd += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
+        if args.no_cache:
+            cmd += ["--no-cache"]
+        cmd += [str(ROOT)]
+    else:
+        dockerfile = ctx / src["dockerfile"]
+        if not dockerfile.is_file():
+            print(f"rocbio: {dockerfile} missing - is the submodule initialised?", file=sys.stderr)
+            return 1
+        cmd = ["docker", "build", "-f", str(dockerfile), "-t", component_tag(name, arch)]
+        if src.get("arch_build_arg"):
+            cmd += ["--build-arg", f"{src['arch_build_arg']}={arch}"]
+        for extra in src.get("build_args", []):
+            cmd += ["--build-arg", extra]
+        if args.no_cache:
+            cmd += ["--no-cache"]
+        cmd += [str(ctx)]
+
     print(f"rocbio: building component {name}\n       " + " ".join(cmd), flush=True)
+    if getattr(args, "dry_run", False):
+        return 0
     return subprocess.call(cmd, cwd=ROOT, env=env)
 
 
@@ -520,7 +550,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.set_defaults(func=cmd_run)
 
     c = sub.add_parser("components", help="list / inspect / verify / run the installed components")
-    c.add_argument("action", choices=["list", "info", "verify", "sync", "pull", "run"])
+    c.add_argument("action", choices=["list", "info", "verify", "sync", "build", "pull", "run"])
     c.add_argument("names", nargs="*", help="component names (default: all)")
     c.add_argument("--arch", help="target gfx arch (default: registry default_arch)")
     c.add_argument("--mirror", help="rewrite the image registry host, e.g. an air-gapped mirror")
@@ -529,15 +559,18 @@ def build_parser() -> argparse.ArgumentParser:
                    help="with `sync`, advance submodules to their tracked branch tip")
     c.add_argument("--ssh-key", dest="ssh_key",
                    help="SSH key for the AMD-AIOSS submodules (env: ROCBIO_SSH_KEY)")
+    c.add_argument("--builder", help="override BUILDER_IMAGE for compiled components")
+    c.add_argument("--no-cache", action="store_true")
     c.add_argument("--dry-run", action="store_true")
     c.set_defaults(func=cmd_components)
 
     i = sub.add_parser("image", help="build / push / inspect the self-contained image")
     i.add_argument("action", choices=["build", "push", "ref", "shell"])
-    i.add_argument("--target", choices=["integration", "full"], default="full",
+    i.add_argument("--target", choices=["integration", "lr", "full"], default="full",
                    help="'integration' omits the component layers (no AMD images needed)")
     i.add_argument("--arch", help="target gfx arch")
     i.add_argument("--base", help="override BASE_IMAGE")
+    i.add_argument("--builder", help="override BUILDER_IMAGE (needs /opt/rocm + hipcc)")
     i.add_argument("--mirror")
     i.add_argument("--no-cache", action="store_true")
     i.add_argument("--skip-components", action="store_true",

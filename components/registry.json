@@ -38,7 +38,10 @@
       "gpu": true,
       "role": "Aligner for both lanes: HIP-accelerated chaining/alignment for long reads, -x sr for Illumina",
       "provides": [
-        "minimap2"
+        "minimap2",
+        "mm2_seed",
+        "mm2_chain",
+        "mm2_align"
       ],
       "prefix": "/opt/minimap2",
       "path": "/opt/minimap2/bin",
@@ -57,7 +60,8 @@
           "-DCMAKE_BUILD_TYPE=Release"
         ],
         "arch_flag": "-DGPUARCH="
-      }
+      },
+      "gpu_config": "/opt/minimap2/share/minimap2/configs/gpu_config.json"
     },
     "clair3": {
       "gpu": true,

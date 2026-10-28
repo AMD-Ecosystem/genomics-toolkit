@@ -1,0 +1,5 @@
+"GERMLINE_LONGREAD:ROCM_PREFLIGHT (minimap2)":
+    image: rocbio-component/minimap2:gfx950
+    rocm: 7.2.0
+    gpus: 1
+    archs: gfx950

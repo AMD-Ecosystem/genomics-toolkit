@@ -9,23 +9,30 @@
 #
 # Two strategies, by component:
 #   * Clair3 and DeepVariant ship their own Dockerfiles and own their (large,
-#     opinionated) ML runtimes. `rocbio image build` builds those first and
-#     passes the resulting tags in as CLAIR3_IMAGE / DEEPVARIANT_IMAGE.
+#     opinionated) ML runtimes, each bringing its own ROCm via pip wheels.
+#     `rocbio image build` builds those first and passes the tags in.
 #   * minimap2 is a plain CMake project, compiled in a builder stage here.
 #
-# hap.py is deliberately NOT in this image: the accuracy gate must stay
-# vendor-neutral, so it runs from its own upstream container.
+# The base is plain Ubuntu, not a ROCm image: minimap2 needs only ~670MB of
+# HIP runtime (measured), and the ML components carry their own ROCm. Pulling
+# rocm/dev-ubuntu (>30GB) would add nothing.
+#
+# hap.py is deliberately NOT here: the accuracy gate must stay vendor-neutral,
+# so it runs from its own upstream container.
 #
 # Targets:
-#   --target integration  base + samtools + Nextflow + pipelines (no component
-#                         images or submodules needed; what CI builds per PR)
-#   --target full         the above plus every component
+#   integration  base + samtools + Nextflow + pipelines. No submodules or
+#                component images needed; what CI builds on every PR.
+#   lr           + minimap2 + Clair3  -> the long-read lane, end to end
+#   full         + DeepVariant        -> both lanes
 
 ARG ROCM_VERSION=7.2.3
-ARG BASE_IMAGE=rocm/dev-ubuntu-24.04:7.2.3-complete
+ARG BASE_IMAGE=ubuntu:24.04
+# Must provide /opt/rocm with hipcc; only used to compile and to source the
+# HIP runtime libraries.
 ARG BUILDER_IMAGE=rocm/dev-ubuntu-24.04:7.2.3-complete
-ARG CLAIR3_IMAGE=rocbio-component/clair3:dev
-ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:dev
+ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx950
+ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx950
 
 # ------------------------------------------------------------- build minimap2
 FROM ${BUILDER_IMAGE} AS build-minimap2
@@ -48,8 +55,12 @@ RUN cmake -S . -B build -G Ninja \
     && cmake --install build \
     && /opt/minimap2/bin/minimap2 --version
 
-# Component images built from their own Dockerfiles. BuildKit prunes these
-# stages when they are not referenced, so `--target integration` never pulls them.
+# on PATH so this stage is also usable as a standalone minimap2 image
+ENV PATH=/opt/minimap2/bin:${PATH} \
+    MINIMAP2_GPU_CFG=/opt/minimap2/share/minimap2/configs/gpu_config.json
+
+# BuildKit prunes stages the target does not depend on, so `--target integration`
+# never pulls these.
 FROM ${CLAIR3_IMAGE}      AS src-clair3
 FROM ${DEEPVARIANT_IMAGE} AS src-deepvariant
 
@@ -92,7 +103,7 @@ RUN rm -rf ${ROCBIO_HOME}/components/src ${ROCBIO_HOME}/.git ${ROCBIO_HOME}/.too
     && chmod +x ${ROCBIO_HOME}/bin/* ${ROCBIO_HOME}/rocbio \
     && ln -sf ${ROCBIO_HOME}/rocbio /usr/local/bin/rocbio
 
-ENV PATH=${ROCBIO_HOME}/bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin
+ENV PATH=${ROCBIO_HOME}/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 RUN nextflow -version && samtools --version | head -1 && rocm-preflight --help >/dev/null
 
@@ -100,30 +111,62 @@ LABEL org.opencontainers.image.title="rocbio" \
       org.opencontainers.image.description="Self-contained ROCm genomics toolkit: components + integration pipelines" \
       org.opencontainers.image.source="https://github.com/AMD-AIOSS/rocbio" \
       rocbio.rocm="${ROCM_VERSION}" \
-      rocbio.gfx_arch="${GFX_ARCH}" \
-      rocbio.target="integration"
+      rocbio.gfx_arch="${GFX_ARCH}"
 
 WORKDIR /work
 ENTRYPOINT []
 CMD ["/bin/bash"]
 
-# ----------------------------------------------------------------------- full
-FROM integration AS full
+# ------------------------------------------------------------- long-read lane
+FROM integration AS lr
 ARG GFX_ARCH=gfx950
 
-COPY --from=build-minimap2   /opt/minimap2    /opt/minimap2
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libdrm2 libdrm-amdgpu1 libnuma1 libelf1 zlib1g \
+        libgomp1 libbz2-1.0 liblzma5 libcurl4 libssl3 libdeflate0 \
+        g++ \
+    && rm -rf /var/lib/apt/lists/*
 
-# Clair3 keeps its own venv (/opt/venv) and source tree (/opt/bin); DeepVariant
-# keeps /opt/deepvariant. Separate prefixes so PyTorch-ROCm and TensorFlow-ROCm
+# COPY --from brings files but NOT the apt packages the source image installed.
+# libgomp1 (torch), g++ (MIOpen JIT-compiles kernels at runtime) and the htslib
+# runtime libs all come from Clair3's own Dockerfile and must be re-declared.
+COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
+
+# Exactly the HIP runtime minimap2 links against - ~670MB, versus >20GB for a
+# full /opt/rocm. comgr + LLVM are required for code-object loading at init.
+COPY --from=build-minimap2 /opt/rocm/lib/libamdhip64.so*            /opt/rocm/lib/
+COPY --from=build-minimap2 /opt/rocm/lib/libhsa-runtime64.so*       /opt/rocm/lib/
+COPY --from=build-minimap2 /opt/rocm/lib/librocprofiler-register.so* /opt/rocm/lib/
+COPY --from=build-minimap2 /opt/rocm/lib/libamd_comgr.so*           /opt/rocm/lib/
+COPY --from=build-minimap2 /opt/rocm/lib/llvm/lib/libLLVM.so*       /opt/rocm/lib/llvm/lib/
+
+# ldconfig rather than LD_LIBRARY_PATH: the ML components bundle their own,
+# newer ROCm inside their venvs, and LD_LIBRARY_PATH would shadow it.
+RUN printf '/opt/rocm/lib\n/opt/rocm/lib/llvm/lib\n' > /etc/ld.so.conf.d/rocm.conf \
+    && ldconfig
+
+# Clair3 keeps its own venv (/opt/venv) and source tree (/opt/bin), with models
+# under /opt/models. Separate prefixes so PyTorch-ROCm and TensorFlow-ROCm
 # cannot fight over shared site-packages.
-COPY --from=src-clair3       /opt/venv        /opt/venv
-COPY --from=src-clair3       /opt/bin         /opt/bin
-COPY --from=src-clair3       /opt/models      /opt/models
-COPY --from=src-deepvariant  /opt/deepvariant /opt/deepvariant
+COPY --from=src-clair3 /opt/venv   /opt/venv
+COPY --from=src-clair3 /opt/bin    /opt/bin
+COPY --from=src-clair3 /opt/models /opt/models
 
-ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin \
+ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     CLAIR3_PATH=/opt/bin \
     CLAIR3_MODEL_DIR=/opt/models
+
+RUN rocbio components verify minimap2 clair3 samtools
+
+LABEL rocbio.target="lr"
+
+# ----------------------------------------------------------------------- full
+FROM lr AS full
+ARG GFX_ARCH=gfx950
+
+COPY --from=src-deepvariant /opt/deepvariant /opt/deepvariant
+
+ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 RUN rocbio components verify
 
