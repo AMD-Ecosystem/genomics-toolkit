@@ -28,3 +28,4 @@ data/
 *.bai
 *.vcf.gz
 *.vcf.gz.tbi
+results-test/
