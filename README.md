@@ -151,20 +151,28 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 |---|---|
 | `--component_image_<name> <ref>` | run one process from a different image (dev build of a single component) |
 | `--image_registry <host>` | rewrite the image host for an air-gapped mirror |
-| `--gfx_arch <arch>` | select the arch-tagged image variant |
 
-The image is arch-tagged because ROCm code objects are not portable across `gfx`
-targets:
+Images are published to Docker Hub under the
+[AMD ROCm org](https://hub.docker.com/u/rocm):
 
 ```
-ghcr.io/amd-aioss/rocbio:0.1.0-rocm7.2.3-gfx950
+rocm/rocbio:0.1.0
 ```
+
+One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
+there is no arch-specific tag to choose. The ROCm version is set by the CI
+stream (`rocm-latest-version`, `rocm-previous-version`, `rocm-next-version`,
+`rocm-mainline`) rather than pinned in this repo.
+
+The components publish their own images alongside it — `rocm/minimap2`,
+`rocm/clair3`, `rocm/deepvariant` — but rocbio currently builds them from the
+pinned submodule source rather than consuming those artefacts.
 
 ## Key options
 
 | Option | Default | Notes |
 |---|---|---|
-| `--gfx_arch` | manifest default | selects the container tag; must match the host |
+| `--gfx_arch` | `gfx942;gfx950` | build-time GPU targets; `;`-separated |
 | `--gpus_per_task` | `1` | GPUs a single GPU task requests |
 | `--gpu_maxforks` | `1` | concurrent GPU tasks (the CLI sets this to the GPU count) |
 | `--gpu_binding` | `true` | bind each task to distinct devices via `rocm-exec` |

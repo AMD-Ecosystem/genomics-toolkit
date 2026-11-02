@@ -27,9 +27,10 @@
     "gfx950"
   ],
   "image": {
-    "name": "ghcr.io/amd-aioss/rocbio",
+    "name": "rocm/rocbio",
     "version": "0.1.0",
-    "arch_tagged": false
+    "arch_tagged": false,
+    "registry_note": "Published to Docker Hub under the AMD ROCm org: https://hub.docker.com/u/rocm"
   },
   "components": {
     "minimap2": {
@@ -59,7 +60,8 @@
         ],
         "arch_flag": "-DGPUARCH="
       },
-      "gpu_config": "/opt/minimap2/share/minimap2/configs/gpu_config.json"
+      "gpu_config": "/opt/minimap2/share/minimap2/configs/gpu_config.json",
+      "published_image": "rocm/minimap2"
     },
     "clair3": {
       "gpu": true,
@@ -97,7 +99,8 @@
         "build": "dockerfile",
         "dockerfile": "Dockerfile.amd",
         "arch_build_arg": "GFX_ARCH"
-      }
+      },
+      "published_image": "rocm/clair3"
     },
     "deepvariant": {
       "gpu": true,
@@ -124,7 +127,8 @@
         "build": "dockerfile",
         "dockerfile": "Dockerfile.rocm",
         "arch_build_arg": "GFX_ARCH"
-      }
+      },
+      "published_image": "rocm/deepvariant"
     },
     "samtools": {
       "gpu": false,
