@@ -179,7 +179,45 @@ ARG GFX_ARCH="gfx942;gfx950"
 
 COPY --from=src-deepvariant /opt/deepvariant /opt/deepvariant
 
-ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# DeepVariant keeps its runtime in the SYSTEM dist-packages and expects a global
+# LD_LIBRARY_PATH into its own ROCm SDK wheels. Both would collide with Clair3,
+# so relocate them under /opt/deepvariant and set the environment per-process in
+# wrapper shims instead. Children inherit the exported vars, so wrapping the
+# entrypoints is enough.
+COPY --from=src-deepvariant /usr/local/lib/python3.12/dist-packages /opt/deepvariant/python
+COPY --from=src-deepvariant /opt/conda/envs/bio /opt/conda/envs/bio
+
+# Both components hardcode /opt/models, and run_deepvariant.py maps model_type to
+# /opt/models/<type> with no override. The two model-name sets are disjoint, so
+# they merge; the guard below fails the build if that ever stops being true
+# rather than letting one silently shadow the other.
+COPY --from=src-deepvariant /opt/models /opt/models
+COPY --from=src-deepvariant /opt/smallmodels /opt/smallmodels
+RUN set -eux; \
+    for m in ont hifi ilmn; do \
+        [ -d "/opt/models/${m}" ] || { echo "Clair3 model '${m}' lost in merge"; exit 1; }; \
+    done; \
+    for m in wgs wes pacbio ont_r104; do \
+        [ -d "/opt/models/${m}" ] || { echo "DeepVariant model '${m}' lost in merge"; exit 1; }; \
+    done
+
+RUN set -eux; \
+    mkdir -p /opt/deepvariant/wrappers; \
+    dvpy=/opt/deepvariant/python; \
+    for t in run_deepvariant make_examples call_variants postprocess_variants \
+             vcf_stats_report show_examples; do \
+        [ -e "/opt/deepvariant/bin/${t}" ] || continue; \
+        { echo '#!/bin/bash'; \
+          echo "export PYTHONPATH=${dvpy}\${PYTHONPATH:+:\$PYTHONPATH}"; \
+          echo "export LD_LIBRARY_PATH=${dvpy}/_rocm_sdk_core/lib:${dvpy}/_rocm_sdk_core/lib/rocm_sysdeps/lib:${dvpy}/_rocm_sdk_libraries/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"; \
+          echo 'export PATH=/opt/conda/envs/bio/bin:$PATH'; \
+          echo "exec /opt/deepvariant/bin/${t} \"\$@\""; \
+        } > "/opt/deepvariant/wrappers/${t}"; \
+        chmod +x "/opt/deepvariant/wrappers/${t}"; \
+    done; \
+    ls /opt/deepvariant/wrappers
+
+ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 RUN rocbio components verify
 

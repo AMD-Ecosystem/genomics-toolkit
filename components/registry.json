@@ -116,7 +116,7 @@
           "/opt/deepvariant"
         ]
       ],
-      "verify": "run_deepvariant --helpshort > /dev/null",
+      "verify": "run_deepvariant --version",
       "standalone": "run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
       "docs": "https://github.com/AMD-Ecosystem/deepvariant",
       "source": {

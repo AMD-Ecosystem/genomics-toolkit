@@ -316,6 +316,10 @@ def cmd_components(args: argparse.Namespace) -> int:
             check = c.get("verify")
             if not check:
                 continue
+            # components that run from their own container are not installed here
+            if c.get("source", {}).get("build") == "prebuilt":
+                print(f"  [--] {n:<13} not installed (runs from {c['source']['prebuilt_image']})")
+                continue
             rc = subprocess.call(["bash", "-lc", check],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"  [{'ok' if rc == 0 else 'FAIL'}] {n:<13} {check}")

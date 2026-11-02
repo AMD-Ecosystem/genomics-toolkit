@@ -24,7 +24,7 @@ process DEEPVARIANT_CALL {
     def bed    = meta.bed ? "--regions=${meta.bed}" : ''
     // make_examples is CPU-bound and shards well; call_variants is the GPU stage.
     """
-    ${bind} /opt/deepvariant/bin/run_deepvariant \\
+    ${bind} run_deepvariant \\
         --model_type=${model} \\
         --ref=${fasta} \\
         --reads=${bam} \\
@@ -38,7 +38,7 @@ process DEEPVARIANT_CALL {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        deepvariant: \$(/opt/deepvariant/bin/run_deepvariant --version 2>&1 | head -1 || echo unknown)
+        deepvariant: \$(run_deepvariant --version 2>&1 | head -1 || echo unknown)
         model_type: ${model}
         gpu: ${Rocbio.flag(params.gpu_call)}
     END_VERSIONS
