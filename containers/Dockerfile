@@ -9,9 +9,11 @@
 #
 # Two strategies, by component:
 #   * Clair3 and DeepVariant ship their own Dockerfiles and own their (large,
-#     opinionated) ML runtimes, each bringing its own ROCm via pip wheels.
-#     `rocbio image build` builds those FROM SOURCE first and passes the tags in.
-#   * minimap2 is a plain CMake project, compiled in a builder stage here.
+#     opinionated) ML runtimes. DeepVariant builds ON TOP of the Clair3 image, so
+#     one venv ends up holding PyTorch-ROCm and TensorFlow-ROCm over a single
+#     ROCm SDK rather than each component carrying its own copy.
+#   * minimap2 is a plain CMake project, compiled in a builder stage here --
+#     against that same venv ROCm, so the image contains exactly one.
 #
 # Every component is built from the pinned submodule source. We deliberately do
 # NOT consume the prebuilt images the component pipelines publish: there is no
@@ -19,9 +21,9 @@
 # once that exists -- the CLAIR3_IMAGE/DEEPVARIANT_IMAGE args below are the
 # seam, so switching costs one build-arg.
 #
-# The base is plain Ubuntu, not a ROCm image: minimap2 needs only ~670MB of
-# HIP runtime (measured), and the ML components carry their own ROCm. Pulling
-# rocm/dev-ubuntu (>30GB) would add nothing.
+# The base is plain Ubuntu, not a ROCm image: the only ROCm in the image is the
+# one the venv already carries for PyTorch and TensorFlow, which minimap2 is
+# built against too. Pulling rocm/dev-ubuntu (>30GB) would add nothing.
 #
 # hap.py is deliberately NOT here: the accuracy gate must stay vendor-neutral,
 # so it runs from its own upstream container.
@@ -32,13 +34,14 @@
 #   lr           + minimap2 + Clair3  -> the long-read lane, end to end
 #   full         + DeepVariant        -> both lanes
 
-ARG ROCM_VERSION=7.2.3
+ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
-# Must provide /opt/rocm with hipcc; only used to compile and to source the
-# HIP runtime libraries.
-ARG BUILDER_IMAGE=rocm/dev-ubuntu-24.04:7.2.3
 ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx942_gfx950
 ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx942_gfx950
+# minimap2 compiles against the ROCm the venv already carries (rocm[devel]
+# ships hipcc and the HIP cmake package), so the image ends up with exactly one
+# ROCm instead of a system /opt/rocm from a different release.
+ARG BUILDER_IMAGE=${CLAIR3_IMAGE}
 
 # ------------------------------------------------------------- build minimap2
 FROM ${BUILDER_IMAGE} AS build-minimap2
@@ -53,10 +56,21 @@ COPY components/src/minimap2 /src/minimap2
 WORKDIR /src/minimap2
 
 # -DGPU=AMD selects the HIP backend; -DGPUARCH pins the code-object target.
-RUN cmake -S . -B build -G Ninja \
+# Compile against the devel tree (hipcc, headers, HIP cmake package) but RPATH
+# to _rocm_sdk_core: devel is materialised on demand by the rocm-sdk tooling and
+# is absent from a venv that has merely been copied, whereas core always ships.
+RUN ROCM_PATH="$(rocm-sdk path --root)" \
+    && ROCM_RT="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/_rocm_sdk_core/lib" \
+    && echo "minimap2: compiling against ${ROCM_PATH}, linking ${ROCM_RT}" \
+    && test -e "${ROCM_RT}/libamdhip64.so.7" \
+    && cmake -S . -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DGPU=AMD \
         -DGPUARCH=${GFX_ARCH} \
+        -DROCM_PATH="${ROCM_PATH}" \
+        -DCMAKE_PREFIX_PATH="${ROCM_PATH}" \
+        -DCMAKE_INSTALL_RPATH="${ROCM_RT}" \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
         -DCMAKE_INSTALL_PREFIX=/opt/minimap2 \
     && cmake --build build -j"$(nproc)" \
     && cmake --install build \
@@ -124,8 +138,11 @@ WORKDIR /work
 ENTRYPOINT []
 CMD ["/bin/bash"]
 
-# ------------------------------------------------------------- long-read lane
-FROM integration AS lr
+# --------------------------------------------------- shared component runtime
+# Everything both lanes need, and nothing that differs between them. The venv
+# is deliberately NOT here: lr and full each lay down their own, and stacking
+# one over the other would leave the superseded copy in a lower layer.
+FROM integration AS components
 ARG GFX_ARCH="gfx942;gfx950"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -139,25 +156,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # runtime libs all come from Clair3's own Dockerfile and must be re-declared.
 COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
 
-# Exactly the HIP runtime minimap2 links against - ~670MB, versus >20GB for a
-# full /opt/rocm. comgr + LLVM are required for code-object loading at init.
-COPY --from=build-minimap2 /opt/rocm/lib/libamdhip64.so*            /opt/rocm/lib/
-COPY --from=build-minimap2 /opt/rocm/lib/libhsa-runtime64.so*       /opt/rocm/lib/
-COPY --from=build-minimap2 /opt/rocm/lib/librocprofiler-register.so* /opt/rocm/lib/
-COPY --from=build-minimap2 /opt/rocm/lib/libamd_comgr.so*           /opt/rocm/lib/
-COPY --from=build-minimap2 /opt/rocm/lib/llvm/lib/libLLVM.so*       /opt/rocm/lib/llvm/lib/
-
-# ldconfig rather than LD_LIBRARY_PATH: the ML components bundle their own,
-# newer ROCm inside their venvs, and LD_LIBRARY_PATH would shadow it.
-RUN printf '/opt/rocm/lib\n/opt/rocm/lib/llvm/lib\n' > /etc/ld.so.conf.d/rocm.conf \
-    && ldconfig
-
-# Clair3 keeps its own venv (/opt/venv) and source tree (/opt/bin), with models
-# under /opt/models. Separate prefixes so PyTorch-ROCm and TensorFlow-ROCm
-# cannot fight over shared site-packages.
-COPY --from=src-clair3 /opt/venv   /opt/venv
-COPY --from=src-clair3 /opt/bin    /opt/bin
-COPY --from=src-clair3 /opt/models /opt/models
+# No /opt/rocm here: minimap2 is RPATH'd to the ROCm inside the venv that lr and
+# full each lay down, which is the same one PyTorch and TensorFlow use.
 
 ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     CLAIR3_PATH=/opt/bin \
@@ -169,30 +169,41 @@ ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin
 # must be writable even when the image runs read-only or as a non-root user.
 RUN mkdir -p /tmp/miopen && chmod 1777 /tmp/miopen
 
+# ------------------------------------------------------------- long-read lane
+FROM components AS lr
+
+# Clair3's venv carries PyTorch-ROCm; the long-read lane needs nothing else.
+COPY --from=src-clair3 /opt/venv   /opt/venv
+COPY --from=src-clair3 /opt/bin    /opt/bin
+COPY --from=src-clair3 /opt/models /opt/models
+
+RUN rocm-venv-ldconfig
+
 RUN rocbio components verify minimap2 clair3 samtools
 
 LABEL rocbio.target="lr"
 
 # ----------------------------------------------------------------------- full
-FROM lr AS full
+# Built on `components`, NOT on `lr`: src-deepvariant is itself built on top of
+# the Clair3 image, so its venv already holds PyTorch-ROCm and TensorFlow-ROCm
+# over a single ROCm SDK. Layering it over lr's venv instead would leave the
+# superseded 12GB copy behind in a lower layer.
+FROM components AS full
 ARG GFX_ARCH="gfx942;gfx950"
 
-COPY --from=src-deepvariant /opt/deepvariant /opt/deepvariant
-
-# DeepVariant keeps its runtime in the SYSTEM dist-packages and expects a global
-# LD_LIBRARY_PATH into its own ROCm SDK wheels. Both would collide with Clair3,
-# so relocate them under /opt/deepvariant and set the environment per-process in
-# wrapper shims instead. Children inherit the exported vars, so wrapping the
-# entrypoints is enough.
-COPY --from=src-deepvariant /usr/local/lib/python3.12/dist-packages /opt/deepvariant/python
+COPY --from=src-deepvariant /opt/venv           /opt/venv
+COPY --from=src-deepvariant /opt/bin            /opt/bin
+COPY --from=src-deepvariant /opt/deepvariant    /opt/deepvariant
 COPY --from=src-deepvariant /opt/conda/envs/bio /opt/conda/envs/bio
 
 # Both components hardcode /opt/models, and run_deepvariant.py maps model_type to
 # /opt/models/<type> with no override. The two model-name sets are disjoint, so
 # they merge; the guard below fails the build if that ever stops being true
 # rather than letting one silently shadow the other.
-COPY --from=src-deepvariant /opt/models /opt/models
+COPY --from=src-deepvariant /opt/models      /opt/models
 COPY --from=src-deepvariant /opt/smallmodels /opt/smallmodels
+
+RUN rocm-venv-ldconfig
 RUN set -eux; \
     for m in ont hifi ilmn; do \
         [ -d "/opt/models/${m}" ] || { echo "Clair3 model '${m}' lost in merge"; exit 1; }; \
@@ -201,9 +212,15 @@ RUN set -eux; \
         [ -d "/opt/models/${m}" ] || { echo "DeepVariant model '${m}' lost in merge"; exit 1; }; \
     done
 
+# TensorFlow dlopens the ROCm SDK, so the shims export a path into the venv.
+# Scoping it per-process rather than globally keeps it off every unrelated
+# process; it is the same ROCm minimap2 and PyTorch use, so nothing is shadowed.
+# PYTHONPATH is still required even though these run the venv's own interpreter:
+# the entrypoints are bazel py_binary zips whose stub rewrites sys.path, so
+# site-packages is not visible to them unless it is on PYTHONPATH.
 RUN set -eux; \
     mkdir -p /opt/deepvariant/wrappers; \
-    dvpy=/opt/deepvariant/python; \
+    dvpy=/opt/venv/lib/python3.12/site-packages; \
     for t in run_deepvariant make_examples call_variants postprocess_variants \
              vcf_stats_report show_examples; do \
         [ -e "/opt/deepvariant/bin/${t}" ] || continue; \

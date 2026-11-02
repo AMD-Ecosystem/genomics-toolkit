@@ -452,6 +452,11 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
         cmd = ["docker", "build", "-f", str(dockerfile), "-t", component_tag(name, arch)]
         if src.get("arch_build_arg"):
             cmd += ["--build-arg", f"{src['arch_build_arg']}={arch}"]
+        # Layer onto another component so they share one venv and one ROCm.
+        base = src.get("base_component")
+        if base:
+            cmd += ["--build-arg",
+                    f"{base['build_arg']}={component_tag(base['name'], arch)}"]
         for extra in src.get("build_args", []):
             cmd += ["--build-arg", extra]
         if args.no_cache:
@@ -635,7 +640,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--arch", help="GFX_ARCH, ';'-separated (e.g. 'gfx942;gfx950')")
     i.add_argument("--rocm", help="ROCm version; CI passes this per stream")
     i.add_argument("--base", help="override BASE_IMAGE")
-    i.add_argument("--builder", help="override BUILDER_IMAGE (needs /opt/rocm + hipcc)")
+    i.add_argument("--builder", help="override BUILDER_IMAGE (needs a venv with rocm[devel])")
     i.add_argument("--src", dest="src_root",
                    help="directory holding component sources (default: components/src)")
     i.add_argument("--git-base", dest="git_base",

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Register the HIP runtime that ships inside the Python venv with the dynamic
+# loader.
+#
+# minimap2 is compiled against the venv's ROCm devel tree, and its build bakes
+# that path into RUNPATH. The devel tree is materialised on demand by the
+# rocm-sdk tooling, so it is absent from a venv that was merely copied into an
+# image and the RUNPATH entry resolves to nothing. _rocm_sdk_core always ships,
+# and a RUNPATH miss falls through to the loader cache, so pointing ldconfig at
+# core makes the binary work without patching its RUNPATH.
+#
+# This is only safe because every component now shares one ROCm; with two
+# versions present a global entry would shadow one of them.
+set -euo pipefail
+
+purelib="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+libdir="${purelib}/_rocm_sdk_core/lib"
+
+if [[ ! -e "${libdir}/libamdhip64.so.7" ]]; then
+    echo "rocm-venv-ldconfig: no HIP runtime under ${libdir}" >&2
+    exit 1
+fi
+
+printf '%s\n' "${libdir}" > /etc/ld.so.conf.d/rocm-venv.conf
+ldconfig
+
+if ! ldconfig -p | grep -q 'libamdhip64\.so'; then
+    echo "rocm-venv-ldconfig: libamdhip64 still not in the loader cache" >&2
+    exit 1
+fi
+
+echo "rocm-venv-ldconfig: registered ${libdir}"

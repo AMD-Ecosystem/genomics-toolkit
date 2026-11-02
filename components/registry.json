@@ -122,14 +122,27 @@
       "source": {
         "build": "dockerfile",
         "dockerfile": "Dockerfile.rocm",
-        "arch_build_arg": "GFX_ARCH",
+        "arch_build_arg": "DV_GFX_ARCH",
         "dir": "deepvariant",
         "repo": "deepvariant",
         "ref": "amd-integration",
         "refs": {
           "AMD-Ecosystem": "amd-integration",
           "AMD-AIOSS": "amd-integration"
-        }
+        },
+        "base_component": {
+          "name": "clair3",
+          "build_arg": "FROM_IMAGE"
+        },
+        "build_args": [
+          "DV_GPU_BUILD=1",
+          "DV_GPU_BACKEND=rocm",
+          "PYTHON_VERSION=3.12",
+          "DV_VENV=/opt/venv",
+          "DV_PYTHON_PREFIX=/opt/venv",
+          "DV_ROCM_LIB_PREFIX=/opt/venv/lib/python3.12/site-packages",
+          "DV_PYTHON=/opt/venv/bin/python3"
+        ]
       },
       "published_image": "rocm/deepvariant"
     },
@@ -183,7 +196,7 @@
       }
     }
   },
-  "rocm_default": "7.2.3",
+  "rocm_default": "10.0",
   "gfx_arch_default": "gfx942;gfx950",
   "_build_policy": "Components are built from the pinned submodule source. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam.",
   "_source_policy": "Component source is a local directory if present, otherwise cloned from git_base. Nothing is tracked as a submodule: the working tree stays unpinned so a developer can point at a local checkout freely.",
