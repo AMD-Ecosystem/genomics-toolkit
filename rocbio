@@ -255,39 +255,36 @@ def cmd_components(args: argparse.Namespace) -> int:
         sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
 
     if args.action == "sync":
-        key = args.ssh_key or os.environ.get("ROCBIO_SSH_KEY")
-        rc = ensure_submodules(reg, key)
-        if rc:
-            return rc
-        cmd = ["git"] + git_ssh_args(key) + ["submodule", "update", "--init", "--recursive"]
-        if args.remote:
-            cmd.append("--remote")
-        return subprocess.call(cmd, cwd=ROOT)
+        return ensure_sources(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"),
+                              args.src_root, args.git_base)
 
     if args.action == "list":
-        subs = submodule_status(reg)
+        srcs = source_status(reg, args.src_root)
         print(f"\ninstalled in {image}\n")
         for n in names:
             c = comps[n]
-            sub = c.get("source", {}).get("submodule")
-            pin = subs.get(sub, ("not checked out", "-"))[0] if sub else c.get("source", {}).get("build", "")
+            rev, path = srcs.get(n, (None, None))
             print(f"  {n:<13} {'GPU' if c['gpu'] else 'cpu':<4} {', '.join(c['provides'])}")
             print(f"  {'':<13} {'':<4} {c['role']}")
-            print(f"  {'':<13} {'':<4} source: {sub or 'n/a'} @ {pin}")
+            if rev:
+                print(f"  {'':<13} {'':<4} source: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path} @ {rev}")
+            else:
+                print(f"  {'':<13} {'':<4} source: {c.get('source', {}).get('build', 'n/a')}")
         print("\n  Use one directly:  rocbio components run <name> -- <args>")
         print("  Details:           rocbio components info <name>\n")
         return 0
 
     if args.action == "info":
-        subs = submodule_status(reg)
+        srcs = source_status(reg, args.src_root)
         for n in names:
             c = comps[n]
             src = c.get("source", {})
             print(f"\n{'=' * 72}\n{n}  -  {c['role']}\n{'=' * 72}")
-            if src.get("submodule"):
-                pin, dirty = subs.get(src["submodule"], ("not checked out", "-"))
-                print(f"  repo      {src['repo']}  ({src['branch']})")
-                print(f"  submodule {src['submodule']} @ {pin}" + ("  [MODIFIED]" if dirty == "+" else ""))
+            if src.get("repo"):
+                rev, path = srcs.get(n, ("absent", None))
+                url, ref = resolve_origin(reg, n, args.git_base)
+                print(f"  upstream  {url}  ({ref})")
+                print(f"  source    {path} @ {rev}")
                 print(f"  built by  {src['build']}" +
                       (f" ({src['dockerfile']})" if src.get("dockerfile") else ""))
             else:
@@ -329,13 +326,14 @@ def cmd_components(args: argparse.Namespace) -> int:
         return 1 if rc_all else 0
 
     if args.action == "build":
-        ensure_submodules(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"))
+        ensure_sources(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"),
+                       args.src_root, args.git_base)
         buildable = [n for n in names
                      if comps[n].get("source", {}).get("build") in ("dockerfile", "cmake")]
         if not buildable:
             sys.exit(f"rocbio: none of {names} are separately buildable")
         for n in buildable:
-            rc = build_component(n, comps[n], arch, args)
+            rc = build_component(n, comps[n], arch, args, reg)
             if rc:
                 return rc
             print(f"rocbio: built {component_tag(n, arch)}", flush=True)
@@ -397,7 +395,8 @@ def cmd_image(args: argparse.Namespace) -> int:
         build += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
 
     if args.target in ("lr", "full"):
-        if not args.dry_run and ensure_submodules(reg, os.environ.get("ROCBIO_SSH_KEY")) != 0:
+        if not args.dry_run and ensure_sources(reg, os.environ.get("ROCBIO_SSH_KEY"),
+                                               args.src_root, args.git_base) != 0:
             return 1
         # the long-read lane does not need DeepVariant, which is a multi-hour
         # Bazel build - don't make it a prerequisite for shipping that lane
@@ -408,7 +407,7 @@ def cmd_image(args: argparse.Namespace) -> int:
                 continue
             ctag = component_tag(name, arch)
             if not args.dry_run and not args.skip_components:
-                if build_component(name, spec, arch, args) != 0:
+                if build_component(name, spec, arch, args, reg) != 0:
                     return 1
             build += ["--build-arg", f"{name.upper()}_IMAGE={ctag}"]
 
@@ -426,10 +425,10 @@ def component_tag(name: str, arch: str) -> str:
     return f"rocbio-component/{name}:{tag_safe(arch)}"
 
 
-def build_component(name: str, spec: dict, arch: str, args) -> int:
+def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
     """Build one component image from its submodule."""
     src = spec["source"]
-    ctx = ROOT / src["submodule"]
+    ctx = source_dir(reg, name, getattr(args, "src_root", None))
     env = os.environ.copy()
     env["DOCKER_BUILDKIT"] = "1"
 
@@ -466,6 +465,8 @@ def build_component(name: str, spec: dict, arch: str, args) -> int:
 
 
 def git_ssh_args(ssh_key: str | None) -> list[str]:
+    """Unused by the clone path (which sets GIT_SSH_COMMAND directly); kept for
+    callers that need git invoked with a specific key."""
     """Force a specific SSH key for the clone/fetch.
 
     Some component submodules are access-restricted. If your default github.com
@@ -479,35 +480,76 @@ def git_ssh_args(ssh_key: str | None) -> list[str]:
     return ["-c", f"core.sshCommand=ssh -i {ssh_key} -o IdentitiesOnly=yes"]
 
 
-def ensure_submodules(reg: dict, ssh_key: str | None = None) -> int:
-    """Initialise any component submodule that is not checked out yet."""
-    missing = []
+def source_dir(reg: dict, name: str, root: str | None = None) -> Path:
+    base = Path(root or reg["source_defaults"]["root"])
+    if not base.is_absolute():
+        base = ROOT / base
+    return base / reg["components"][name]["source"]["dir"]
+
+
+def resolve_origin(reg: dict, name: str, git_base: str | None) -> tuple[str, str]:
+    """(clone url, ref) for a component.
+
+    A component may pin an absolute url (upstream projects outside either org).
+    Otherwise it sits under git_base, and the ref is resolved per-org because
+    the public and development orgs use different branch names.
+    """
+    src = reg["components"][name]["source"]
+    base = (git_base or os.environ.get("ROCBIO_GIT_BASE")
+            or reg["source_defaults"]["git_base"]).rstrip("/")
+    if src.get("url"):
+        return src["url"], src["ref"]
+    org = base.rstrip("/").split("/")[-1]
+    ref = src.get("refs", {}).get(org, src["ref"])
+    return f"{base}/{src['repo']}", ref
+
+
+def ensure_sources(reg: dict, ssh_key: str | None = None,
+                   root: str | None = None, git_base: str | None = None) -> int:
+    """Use a component's source directory if it exists, otherwise clone it.
+
+    Keeping this a plain directory rather than a submodule means a developer can
+    point the build at a local checkout without touching repo metadata.
+    """
+    env = os.environ.copy()
+    if ssh_key:
+        env["GIT_SSH_COMMAND"] = f"ssh -i {ssh_key} -o IdentitiesOnly=yes"
+
     for name, spec in reg["components"].items():
-        sub = spec.get("source", {}).get("submodule")
-        if sub and not (ROOT / sub / ".git").exists():
-            missing.append((name, sub))
-    if not missing:
-        return 0
-    print(f"rocbio: initialising submodules: {', '.join(n for n, _ in missing)}", flush=True)
-    return subprocess.call(
-        ["git"] + git_ssh_args(ssh_key)
-        + ["submodule", "update", "--init", "--recursive"] + [s for _, s in missing],
-        cwd=ROOT,
-    )
+        src = spec.get("source", {})
+        if not (src.get("repo") or src.get("url")):
+            continue
+        dest = source_dir(reg, name, root)
+        if dest.is_dir() and any(dest.iterdir()):
+            print(f"rocbio: {name:12} using existing {dest}")
+            continue
+        url, ref = resolve_origin(reg, name, git_base)
+        cmd = ["git", "clone", "--branch", ref, "--depth", "1"]
+        if src.get("recursive"):
+            cmd += ["--recurse-submodules", "--shallow-submodules"]
+        cmd += [f"{url}.git", str(dest)]
+        print(f"rocbio: {name:12} cloning {url} @ {ref}", flush=True)
+        rc = subprocess.call(cmd, cwd=ROOT, env=env)
+        if rc != 0:
+            print(f"rocbio: failed to obtain source for '{name}'. Either place it at "
+                  f"{dest} or set --git-base to a reachable org.", file=sys.stderr)
+            return rc
+    return 0
 
 
-def submodule_status(reg: dict) -> dict:
-    """path -> short commit, for provenance reporting."""
+def source_status(reg: dict, root: str | None = None) -> dict:
+    """name -> (short commit or 'absent', path)"""
     out = {}
-    try:
-        raw = subprocess.run(["git", "submodule", "status", "--recursive"],
-                             cwd=ROOT, capture_output=True, text=True, check=False).stdout
-    except OSError:
-        return out
-    for line in raw.splitlines():
-        parts = line.strip().split()
-        if len(parts) >= 2:
-            out[parts[1]] = (parts[0].lstrip("+-U")[:12], line.strip()[0] if line[:1] in "+-U" else " ")
+    for name, spec in reg["components"].items():
+        if not spec.get("source", {}).get("repo"):
+            continue
+        d = source_dir(reg, name, root)
+        rev = "absent"
+        if d.is_dir():
+            r = subprocess.run(["git", "-C", str(d), "rev-parse", "--short=12", "HEAD"],
+                               capture_output=True, text=True, check=False)
+            rev = r.stdout.strip() or "untracked dir"
+        out[name] = (rev, d)
     return out
 
 
@@ -574,9 +616,13 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--mirror", help="rewrite the image registry host, e.g. an air-gapped mirror")
     c.add_argument("--image", help="ad-hoc image override (e.g. a local dev build)")
     c.add_argument("--remote", action="store_true",
-                   help="with `sync`, advance submodules to their tracked branch tip")
+                   help="deprecated; sources are plain directories, update them in place")
     c.add_argument("--ssh-key", dest="ssh_key",
-                   help="SSH key for access-restricted submodules (env: ROCBIO_SSH_KEY)")
+                   help="SSH key for access-restricted sources (env: ROCBIO_SSH_KEY)")
+    c.add_argument("--src", dest="src_root",
+                   help="directory holding component sources (default: components/src)")
+    c.add_argument("--git-base", dest="git_base",
+                   help="org URL to clone missing sources from (env: ROCBIO_GIT_BASE)")
     c.add_argument("--builder", help="override BUILDER_IMAGE for compiled components")
     c.add_argument("--no-cache", action="store_true")
     c.add_argument("--dry-run", action="store_true")
@@ -590,6 +636,10 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--rocm", help="ROCm version; CI passes this per stream")
     i.add_argument("--base", help="override BASE_IMAGE")
     i.add_argument("--builder", help="override BUILDER_IMAGE (needs /opt/rocm + hipcc)")
+    i.add_argument("--src", dest="src_root",
+                   help="directory holding component sources (default: components/src)")
+    i.add_argument("--git-base", dest="git_base",
+                   help="org URL to clone missing sources from (env: ROCBIO_GIT_BASE)")
     i.add_argument("--mirror")
     i.add_argument("--no-cache", action="store_true")
     i.add_argument("--skip-components", action="store_true",

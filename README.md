@@ -46,24 +46,35 @@ tooling are not credible.
 
 ## Component source
 
-Source is tracked as **git submodules** under `components/src`, so the exact
-commit behind every binary is recorded in this repo's history and a build is
-reproducible from one `git clone --recursive`.
+Each component builds from a **plain directory** under `components/src`. If the
+directory exists it is used as-is; otherwise it is cloned. Nothing is a
+submodule, so you can point the build at a local checkout — including one with
+uncommitted changes — without touching repo metadata.
 
 ```bash
-git clone --recursive <this repo>
-rocbio components sync            # initialise / update submodules
-rocbio components sync --remote   # advance to each tracked branch tip
-rocbio components list            # shows the pinned commit per component
+rocbio components sync                      # fetch anything missing
+rocbio components sync --src ~/work/src     # use a different source root
+rocbio components list                      # path + commit per component
 ```
 
-Some component repositories are access-restricted. If your default `github.com`
-SSH key belongs to an account without access, those submodules will 404 — point
-the clone at the right key:
+Sources are cloned from the public org by default. Override it to build from
+development repositories:
 
 ```bash
-make submodules SSH_KEY=~/.ssh/<your-key>
-export ROCBIO_SSH_KEY=~/.ssh/<your-key>        # or set it once per shell
+rocbio components sync --git-base https://github.com/<org>
+export ROCBIO_GIT_BASE=https://github.com/<org>     # or set it per shell
+```
+
+Branch names differ between orgs, so the ref is resolved per-org from
+`components/registry.json` — you do not have to pass it. Components that live
+upstream, outside either org, pin an absolute URL instead.
+
+If a source is access-restricted and your default `github.com` SSH key belongs
+to an account without access, point the clone at the right key:
+
+```bash
+make sources SSH_KEY=~/.ssh/<your-key>
+export ROCBIO_SSH_KEY=~/.ssh/<your-key>
 ```
 
 That works for the initial clone, which is the case that matters. If you prefer

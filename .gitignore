@@ -29,3 +29,6 @@ data/
 *.vcf.gz
 *.vcf.gz.tbi
 results-test/
+
+# component source: fetched by `rocbio components sync`, not tracked
+components/src/

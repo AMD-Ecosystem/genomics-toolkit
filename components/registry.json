@@ -48,18 +48,20 @@
       "standalone": "minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam",
       "docs": "https://github.com/AMD-Ecosystem/minimap2/blob/rocm-enablement/BUILD_GUIDE.md",
       "source": {
-        "submodule": "components/src/minimap2",
-        "repo": "git@github.com:AMD-AIOSS/minimap2.git",
-        "branch": "amd-integration-2.31",
-        "recursive": true,
-        "private": true,
         "build": "cmake",
         "cmake_args": [
           "-DGPU=AMD",
           "-DCMAKE_BUILD_TYPE=Release"
         ],
         "arch_flag": "-DGPUARCH=",
-        "public_repo": "https://github.com/AMD-Ecosystem/minimap2"
+        "dir": "minimap2",
+        "repo": "minimap2",
+        "ref": "rocm-enablement",
+        "recursive": true,
+        "refs": {
+          "AMD-Ecosystem": "rocm-enablement",
+          "AMD-AIOSS": "amd-integration-2.31"
+        }
       },
       "gpu_config": "/opt/minimap2/share/minimap2/configs/gpu_config.json",
       "published_image": "rocm/minimap2"
@@ -92,14 +94,12 @@
       "docs": "https://github.com/HKU-BAL/Clair3/blob/main/docs/gpu_quick_start.md",
       "note": "Upstream main carries the AMD/ROCm enablement (merged 2026-10-26); there is no release tag with it yet, so this tracks mainline. Its Dockerfile.amd installs ROCm via pip wheels (torch[device-gfxNNN]), so the arch is baked at build time.",
       "source": {
-        "submodule": "components/src/clair3",
-        "repo": "https://github.com/HKU-BAL/Clair3.git",
-        "branch": "main",
-        "recursive": false,
-        "private": false,
         "build": "dockerfile",
         "dockerfile": "Dockerfile.amd",
-        "arch_build_arg": "GFX_ARCH"
+        "arch_build_arg": "GFX_ARCH",
+        "dir": "clair3",
+        "ref": "main",
+        "url": "https://github.com/HKU-BAL/Clair3"
       },
       "published_image": "rocm/clair3"
     },
@@ -120,15 +120,16 @@
       "standalone": "run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
       "docs": "https://github.com/AMD-Ecosystem/deepvariant",
       "source": {
-        "submodule": "components/src/deepvariant",
-        "repo": "git@github.com:AMD-AIOSS/deepvariant.git",
-        "branch": "amd-integration",
-        "recursive": false,
-        "private": true,
         "build": "dockerfile",
         "dockerfile": "Dockerfile.rocm",
         "arch_build_arg": "GFX_ARCH",
-        "public_repo": "https://github.com/AMD-Ecosystem/deepvariant"
+        "dir": "deepvariant",
+        "repo": "deepvariant",
+        "ref": "amd-integration",
+        "refs": {
+          "AMD-Ecosystem": "amd-integration",
+          "AMD-AIOSS": "amd-integration"
+        }
       },
       "published_image": "rocm/deepvariant"
     },
@@ -185,5 +186,10 @@
   "rocm_default": "7.2.3",
   "gfx_arch_default": "gfx942;gfx950",
   "_build_policy": "Components are built from the pinned submodule source. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam.",
-  "_source_policy": "Development repositories are tracked as submodules today. The public mirrors (see source.public_repo) are the intended long-term source; switch once each mirror exists and carries the pinned revision."
+  "_source_policy": "Component source is a local directory if present, otherwise cloned from git_base. Nothing is tracked as a submodule: the working tree stays unpinned so a developer can point at a local checkout freely.",
+  "source_defaults": {
+    "root": "components/src",
+    "git_base": "https://github.com/AMD-Ecosystem",
+    "git_base_note": "Override with --git-base (or ROCBIO_GIT_BASE) to build from development repos."
+  }
 }

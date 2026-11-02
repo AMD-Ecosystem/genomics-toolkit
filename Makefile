@@ -70,9 +70,11 @@ doctor: ## report local ROCm / container / Nextflow readiness
 	@./rocbio doctor
 
 # ------------------------------------------------------------------- the image
-.PHONY: submodules
-submodules: ## init/update component source. SSH_KEY=~/.ssh/<amd-key> if needed
-	@./rocbio components sync $(if $(SSH_KEY),--ssh-key $(SSH_KEY),)
+.PHONY: sources
+sources: ## fetch component source. SRC=<dir> GIT_BASE=<org-url> SSH_KEY=<key>
+	@./rocbio components sync $(if $(SRC),--src $(SRC),) \
+		$(if $(GIT_BASE),--git-base $(GIT_BASE),) \
+		$(if $(SSH_KEY),--ssh-key $(SSH_KEY),)
 
 .PHONY: image
 image: ## build the full self-contained image (needs the component images)
