@@ -36,7 +36,7 @@ ARG ROCM_VERSION=7.2.3
 ARG BASE_IMAGE=ubuntu:24.04
 # Must provide /opt/rocm with hipcc; only used to compile and to source the
 # HIP runtime libraries.
-ARG BUILDER_IMAGE=rocm/dev-ubuntu-24.04:7.2.3-complete
+ARG BUILDER_IMAGE=rocm/dev-ubuntu-24.04:7.2.3
 ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx942_gfx950
 ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx942_gfx950
 
