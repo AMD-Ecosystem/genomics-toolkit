@@ -27,9 +27,9 @@ way.
 
 | Component | Source | Role |
 |---|---|---|
-| `minimap2` | [AMD-AIOSS/minimap2](https://github.com/AMD-AIOSS/minimap2) `amd-integration-2.31` | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
+| `minimap2` | [AMD-Ecosystem/minimap2](https://github.com/AMD-Ecosystem/minimap2) | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
 | `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `main` | long-read caller (PyTorch-ROCm) |
-| `deepvariant` | [AMD-AIOSS/deepvariant](https://github.com/AMD-AIOSS/deepvariant) `amd-integration` | short-read/HiFi/ONT caller (TF-ROCm) |
+| `deepvariant` | [AMD-Ecosystem/deepvariant](https://github.com/AMD-Ecosystem/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
 | `samtools` | distro package | BAM staging |
 | Nextflow + pipelines | this repo | the integration layer |
 

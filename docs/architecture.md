@@ -106,11 +106,11 @@ Concordance numbers produced by vendor-accelerated tooling are not credible.
 
 ## The gap analysis
 
-Parabricks coverage vs what exists in AMD-AIOSS today:
+Parabricks coverage vs what exists today:
 
 | Parabricks stage | rocbio status |
 |---|---|
-| `minimap2` long-read align | ✅ GPU (`AMD-AIOSS/minimap2`, HIP chain + align) |
+| `minimap2` long-read align | ✅ GPU (HIP chain + align) |
 | `deepvariant` | ✅ ROCm (`Dockerfile.rocm`, TF-ROCm) |
 | — *(no Parabricks equivalent)* | ✅ Clair3-ROCm, PyTorch — the lane where ROCm leads |
 | `deeptrio`, `deepsomatic`, pangenome-aware DV | ⚠️ images exist upstream, not yet wired into a lane |

@@ -457,7 +457,7 @@ def build_component(name: str, spec: dict, arch: str, args) -> int:
 def git_ssh_args(ssh_key: str | None) -> list[str]:
     """Force a specific SSH key for the clone/fetch.
 
-    AMD-AIOSS submodules use plain github.com URLs. If your default github.com
+    Some component submodules are access-restricted. If your default github.com
     key belongs to a different account those repos 404, so allow pointing at the
     right key without any global config. git 2.36's
     `includeIf hasconfig:remote.*.url` would do this automatically, but it is not
@@ -565,7 +565,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--remote", action="store_true",
                    help="with `sync`, advance submodules to their tracked branch tip")
     c.add_argument("--ssh-key", dest="ssh_key",
-                   help="SSH key for the AMD-AIOSS submodules (env: ROCBIO_SSH_KEY)")
+                   help="SSH key for access-restricted submodules (env: ROCBIO_SSH_KEY)")
     c.add_argument("--builder", help="override BUILDER_IMAGE for compiled components")
     c.add_argument("--no-cache", action="store_true")
     c.add_argument("--dry-run", action="store_true")

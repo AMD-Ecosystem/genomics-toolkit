@@ -46,7 +46,7 @@
       "path": "/opt/minimap2/bin",
       "verify": "minimap2 --version",
       "standalone": "minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam",
-      "docs": "https://github.com/AMD-AIOSS/minimap2/blob/amd-integration-2.31/BUILD_GUIDE.md",
+      "docs": "https://github.com/AMD-Ecosystem/minimap2/blob/rocm-enablement/BUILD_GUIDE.md",
       "source": {
         "submodule": "components/src/minimap2",
         "repo": "git@github.com:AMD-AIOSS/minimap2.git",
@@ -58,7 +58,8 @@
           "-DGPU=AMD",
           "-DCMAKE_BUILD_TYPE=Release"
         ],
-        "arch_flag": "-DGPUARCH="
+        "arch_flag": "-DGPUARCH=",
+        "public_repo": "https://github.com/AMD-Ecosystem/minimap2"
       },
       "gpu_config": "/opt/minimap2/share/minimap2/configs/gpu_config.json",
       "published_image": "rocm/minimap2"
@@ -117,7 +118,7 @@
       ],
       "verify": "run_deepvariant --helpshort > /dev/null",
       "standalone": "run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
-      "docs": "https://github.com/AMD-AIOSS/deepvariant",
+      "docs": "https://github.com/AMD-Ecosystem/deepvariant",
       "source": {
         "submodule": "components/src/deepvariant",
         "repo": "git@github.com:AMD-AIOSS/deepvariant.git",
@@ -126,7 +127,8 @@
         "private": true,
         "build": "dockerfile",
         "dockerfile": "Dockerfile.rocm",
-        "arch_build_arg": "GFX_ARCH"
+        "arch_build_arg": "GFX_ARCH",
+        "public_repo": "https://github.com/AMD-Ecosystem/deepvariant"
       },
       "published_image": "rocm/deepvariant"
     },
@@ -182,5 +184,6 @@
   },
   "rocm_default": "7.2.3",
   "gfx_arch_default": "gfx942;gfx950",
-  "_build_policy": "Components are built from the pinned submodule source. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam."
+  "_build_policy": "Components are built from the pinned submodule source. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam.",
+  "_source_policy": "Development repositories are tracked as submodules today. The public mirrors (see source.public_repo) are the intended long-term source; switch once each mirror exists and carries the pinned revision."
 }

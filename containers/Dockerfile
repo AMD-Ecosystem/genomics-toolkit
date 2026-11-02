@@ -116,7 +116,7 @@ RUN nextflow -version && samtools --version | head -1 && rocm-preflight --help >
 
 LABEL org.opencontainers.image.title="rocbio" \
       org.opencontainers.image.description="Self-contained ROCm genomics toolkit: components + integration pipelines" \
-      org.opencontainers.image.source="https://github.com/AMD-AIOSS/rocbio" \
+      org.opencontainers.image.source="https://github.com/AMD-Ecosystem/rocbio" \
       rocbio.rocm="${ROCM_VERSION}" \
       rocbio.gfx_arch="${GFX_ARCH}"
 
