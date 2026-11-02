@@ -105,13 +105,14 @@ def registry() -> dict:
 IN_CONTAINER = os.environ.get("ROCBIO_IN_CONTAINER") == "1"
 
 
-def unified_image(reg: dict, arch: str, mirror: str | None = None) -> str:
+def unified_image(reg: dict, rocm: str | None = None, mirror: str | None = None) -> str:
     """The one self-contained rocbio image.
 
-    Not arch-tagged: CI builds a single image covering every gfx target.
+    Not arch-tagged (one image covers every gfx target), but the tag carries the
+    ROCm version: the same source is built against several ROCm releases.
     """
     img = reg["image"]
-    ref = f"{img['name']}:{img['version']}"
+    ref = f"{img['name']}:{img['version']}-rocm{rocm or reg['rocm_default']}"
     if mirror:
         head = ref.split("/")[0]
         if "." in head or ":" in head:
@@ -246,7 +247,7 @@ def cmd_components(args: argparse.Namespace) -> int:
     mirror = getattr(args, "mirror", None)
     override = getattr(args, "image", None)
     comps = reg["components"]
-    image = override or unified_image(reg, arch, mirror)
+    image = override or unified_image(reg, getattr(args, "rocm", None), mirror)
 
     names = args.names or list(comps)
     unknown = set(names) - set(comps)
@@ -357,7 +358,7 @@ def cmd_components(args: argparse.Namespace) -> int:
 def cmd_image(args: argparse.Namespace) -> int:
     reg = registry()
     arch = args.arch or reg["gfx_arch_default"]
-    image = unified_image(reg, arch, args.mirror)
+    image = unified_image(reg, args.rocm, args.mirror)
     tag = image if args.target == "full" else f"{image}-{args.target}"
 
     if args.action == "ref":
@@ -365,6 +366,12 @@ def cmd_image(args: argparse.Namespace) -> int:
         return 0
 
     if args.action == "push":
+        # 'integration' and 'lr' exist so CI and the long-read lane need not wait
+        # on the slowest component. Publishing them would fragment the promise
+        # that one image contains everything.
+        if args.target != "full":
+            sys.exit(f"rocbio: refusing to publish the '{args.target}' target; "
+                     "only the complete image is published")
         return subprocess.call(["docker", "push", tag])
 
     if args.action == "shell":

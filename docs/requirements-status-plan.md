@@ -227,12 +227,20 @@ throughput.
 
 ---
 
-## 6. Open decisions
+## 6. Decisions
 
-1. **Image tag scheme.** Several ROCm streams build in parallel; `rocm/rocbio:0.1.0`
-   alone is ambiguous. Disambiguate by ROCm version?
-2. **Only the complete image should be published.** The partial build targets are
-   internal conveniences; publishing them would fragment the one-image promise.
+### Settled
+
+1. **Image tags carry the ROCm version** — `rocm/rocbio:0.1.0-rocm7.2.3`. The same
+   source builds against several ROCm releases in parallel, so the version alone
+   is ambiguous. No arch component: one image covers every supported GPU.
+2. **Only the complete image is published.** The partial build targets exist so
+   that validation and the long-read lane need not wait on the slowest
+   component; publishing them would fragment the one-image promise. `image push`
+   refuses any target other than the complete one.
+
+### Open
+
 3. **Public release sequencing.** Until both public component mirrors exist and
    carry the pinned revisions, an external contributor can only build the
    orchestration-only target.

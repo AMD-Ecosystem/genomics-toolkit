@@ -38,15 +38,21 @@ class Components {
         params.gfx_arch ?: registry(params).gfx_arch_default
     }
 
+    static String rocmVersion(params) {
+        (params.containsKey('rocm_version') && params.rocm_version)
+            ? params.rocm_version.toString()
+            : registry(params).rocm_default.toString()
+    }
+
     /** The single self-contained rocbio image.
      *
      *  Not arch-tagged: one image covers every supported gfx target
-     *  (GFX_ARCH="gfx942;gfx950"). The ROCm version is chosen by the build
-     *  pipeline, not pinned in this repo.
+     *  (GFX_ARCH="gfx942;gfx950"). The tag carries the ROCm version because the
+     *  same source is built against several ROCm releases in parallel.
      */
     static String unified(params) {
         def img = registry(params).image
-        def ref = "${img.name}:${img.version}"
+        def ref = "${img.name}:${img.version}-rocm${rocmVersion(params)}"
 
         def mirror = params.containsKey('image_registry') ? params.image_registry : null
         if( mirror ) {
