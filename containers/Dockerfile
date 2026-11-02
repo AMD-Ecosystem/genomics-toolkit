@@ -10,8 +10,14 @@
 # Two strategies, by component:
 #   * Clair3 and DeepVariant ship their own Dockerfiles and own their (large,
 #     opinionated) ML runtimes, each bringing its own ROCm via pip wheels.
-#     `rocbio image build` builds those first and passes the tags in.
+#     `rocbio image build` builds those FROM SOURCE first and passes the tags in.
 #   * minimap2 is a plain CMake project, compiled in a builder stage here.
+#
+# Every component is built from the pinned submodule source. We deliberately do
+# NOT consume the .docker.tar artifacts the component CI pipelines publish:
+# there is no agreed contract yet for how a downstream image should pick those
+# up. Revisit once that exists -- the CLAIR3_IMAGE/DEEPVARIANT_IMAGE args below
+# are the seam, so switching costs one build-arg.
 #
 # The base is plain Ubuntu, not a ROCm image: minimap2 needs only ~670MB of
 # HIP runtime (measured), and the ML components carry their own ROCm. Pulling
@@ -31,8 +37,8 @@ ARG BASE_IMAGE=ubuntu:24.04
 # Must provide /opt/rocm with hipcc; only used to compile and to source the
 # HIP runtime libraries.
 ARG BUILDER_IMAGE=rocm/dev-ubuntu-24.04:7.2.3-complete
-ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx950
-ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx950
+ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx942_gfx950
+ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx942_gfx950
 
 # ------------------------------------------------------------- build minimap2
 FROM ${BUILDER_IMAGE} AS build-minimap2

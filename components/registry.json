@@ -177,5 +177,6 @@
     }
   },
   "rocm_default": "7.2.3",
-  "gfx_arch_default": "gfx942;gfx950"
+  "gfx_arch_default": "gfx942;gfx950",
+  "_build_policy": "Components are built from the pinned submodule source. The .docker.tar artifacts published by the component CI pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam."
 }
