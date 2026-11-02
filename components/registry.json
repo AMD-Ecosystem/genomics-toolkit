@@ -22,8 +22,6 @@
     "Set `prebuilt_image` on a component to skip building it and pull a published",
     "image instead."
   ],
-  "rocm": "7.2.3",
-  "default_arch": "gfx950",
   "supported_archs": [
     "gfx942",
     "gfx950"
@@ -31,7 +29,7 @@
   "image": {
     "name": "ghcr.io/amd-aioss/rocbio",
     "version": "0.1.0",
-    "arch_tagged": true
+    "arch_tagged": false
   },
   "components": {
     "minimap2": {
@@ -50,7 +48,7 @@
       "docs": "https://github.com/AMD-AIOSS/minimap2/blob/amd-integration-2.31/BUILD_GUIDE.md",
       "source": {
         "submodule": "components/src/minimap2",
-        "repo": "git@amd.github.com:AMD-AIOSS/minimap2.git",
+        "repo": "git@github.com:AMD-AIOSS/minimap2.git",
         "branch": "amd-integration-2.31",
         "recursive": true,
         "private": true,
@@ -119,7 +117,7 @@
       "docs": "https://github.com/AMD-AIOSS/deepvariant",
       "source": {
         "submodule": "components/src/deepvariant",
-        "repo": "git@amd.github.com:AMD-AIOSS/deepvariant.git",
+        "repo": "git@github.com:AMD-AIOSS/deepvariant.git",
         "branch": "amd-integration",
         "recursive": false,
         "private": true,
@@ -177,5 +175,7 @@
         "prebuilt_image": "jmcdani20/hap.py:v0.3.12"
       }
     }
-  }
+  },
+  "rocm_default": "7.2.3",
+  "gfx_arch_default": "gfx942;gfx950"
 }

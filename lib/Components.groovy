@@ -35,15 +35,18 @@ class Components {
     }
 
     static String arch(params) {
-        params.gfx_arch ?: registry(params).default_arch
+        params.gfx_arch ?: registry(params).gfx_arch_default
     }
 
-    /** The single self-contained rocbio image. */
+    /** The single self-contained rocbio image.
+     *
+     *  Not arch-tagged: AISW CI builds one image covering every gfx target
+     *  (GFX_ARCH="gfx942;gfx950"), and tags it <job>:<build-id>. The ROCm
+     *  version likewise comes from the CI stream, not from this repo.
+     */
     static String unified(params) {
         def img = registry(params).image
         def ref = "${img.name}:${img.version}"
-        if( img.arch_tagged )
-            ref = "${img.name}:${img.version}-rocm${registry(params).rocm}-${arch(params)}"
 
         def mirror = params.containsKey('image_registry') ? params.image_registry : null
         if( mirror ) {

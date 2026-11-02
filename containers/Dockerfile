@@ -36,7 +36,8 @@ ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx950
 
 # ------------------------------------------------------------- build minimap2
 FROM ${BUILDER_IMAGE} AS build-minimap2
-ARG GFX_ARCH=gfx950
+# ';'-separated list: CI builds one image covering every supported target
+ARG GFX_ARCH="gfx942;gfx950"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build zlib1g-dev git \
@@ -67,7 +68,7 @@ FROM ${DEEPVARIANT_IMAGE} AS src-deepvariant
 # ---------------------------------------------------------------- integration
 FROM ${BASE_IMAGE} AS integration
 
-ARG GFX_ARCH=gfx950
+ARG GFX_ARCH="gfx942;gfx950"
 ARG ROCM_VERSION
 ARG NXF_VER=26.10.3
 
@@ -119,7 +120,7 @@ CMD ["/bin/bash"]
 
 # ------------------------------------------------------------- long-read lane
 FROM integration AS lr
-ARG GFX_ARCH=gfx950
+ARG GFX_ARCH="gfx942;gfx950"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libdrm2 libdrm-amdgpu1 libnuma1 libelf1 zlib1g \
@@ -154,7 +155,13 @@ COPY --from=src-clair3 /opt/models /opt/models
 
 ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     CLAIR3_PATH=/opt/bin \
-    CLAIR3_MODEL_DIR=/opt/models
+    CLAIR3_MODEL_DIR=/opt/models \
+    MIOPEN_USER_DB_PATH=/tmp/miopen \
+    MIOPEN_CUSTOM_CACHE_DIR=/tmp/miopen
+
+# Clair3's pileup Bi-LSTM JIT-compiles through MIOpen on first run, so the cache
+# must be writable even when the image runs read-only or as a non-root user.
+RUN mkdir -p /tmp/miopen && chmod 1777 /tmp/miopen
 
 RUN rocbio components verify minimap2 clair3 samtools
 
@@ -162,7 +169,7 @@ LABEL rocbio.target="lr"
 
 # ----------------------------------------------------------------------- full
 FROM lr AS full
-ARG GFX_ARCH=gfx950
+ARG GFX_ARCH="gfx942;gfx950"
 
 COPY --from=src-deepvariant /opt/deepvariant /opt/deepvariant
 

@@ -106,17 +106,23 @@ IN_CONTAINER = os.environ.get("ROCBIO_IN_CONTAINER") == "1"
 
 
 def unified_image(reg: dict, arch: str, mirror: str | None = None) -> str:
-    """The one self-contained rocbio image."""
+    """The one self-contained rocbio image.
+
+    Not arch-tagged: CI builds a single image covering every gfx target.
+    """
     img = reg["image"]
     ref = f"{img['name']}:{img['version']}"
-    if img.get("arch_tagged"):
-        ref = f"{img['name']}:{img['version']}-rocm{reg['rocm']}-{arch}"
     if mirror:
         head = ref.split("/")[0]
         if "." in head or ":" in head:
             ref = ref[len(head) + 1 :]
         ref = f"{mirror}/{ref}"
     return ref
+
+
+def tag_safe(arch: str) -> str:
+    """GFX_ARCH may be a ';'-separated list, which is not legal in a docker tag."""
+    return arch.replace(";", "_")
 
 
 def nextflow_bin() -> str:
@@ -158,7 +164,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ]
 
     width = max(len(c[0]) for c in checks)
-    print(f"\nrocbio doctor  (registry: ROCm {reg['rocm']}, supported {', '.join(reg['supported_archs'])})\n")
+    print(f"\nrocbio doctor  (supported: {', '.join(reg['supported_archs'])}; "
+          f"ROCm comes from the CI stream, default {reg['rocm_default']})\n")
     for name, value, ok in checks:
         print(f"  [{'ok' if ok else '--'}] {name.ljust(width)}  {value}")
 
@@ -235,7 +242,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 # ------------------------------------------------------------------- components
 def cmd_components(args: argparse.Namespace) -> int:
     reg = registry()
-    arch = args.arch or reg["default_arch"]
+    arch = args.arch or reg["gfx_arch_default"]
     mirror = getattr(args, "mirror", None)
     override = getattr(args, "image", None)
     comps = reg["components"]
@@ -349,7 +356,7 @@ def cmd_components(args: argparse.Namespace) -> int:
 
 def cmd_image(args: argparse.Namespace) -> int:
     reg = registry()
-    arch = args.arch or reg["default_arch"]
+    arch = args.arch or reg["gfx_arch_default"]
     image = unified_image(reg, arch, args.mirror)
     tag = image if args.target == "full" else f"{image}-{args.target}"
 
@@ -371,7 +378,7 @@ def cmd_image(args: argparse.Namespace) -> int:
         "--target", args.target,
         "-t", tag,
         "--build-arg", f"GFX_ARCH={arch}",
-        "--build-arg", f"ROCM_VERSION={reg['rocm']}",
+        "--build-arg", f"ROCM_VERSION={args.rocm or reg['rocm_default']}",
     ]
     if args.base:
         build += ["--build-arg", f"BASE_IMAGE={args.base}"]
@@ -405,7 +412,7 @@ def cmd_image(args: argparse.Namespace) -> int:
 
 
 def component_tag(name: str, arch: str) -> str:
-    return f"rocbio-component/{name}:{arch}"
+    return f"rocbio-component/{name}:{tag_safe(arch)}"
 
 
 def build_component(name: str, spec: dict, arch: str, args) -> int:
@@ -552,7 +559,7 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("components", help="list / inspect / verify / run the installed components")
     c.add_argument("action", choices=["list", "info", "verify", "sync", "build", "pull", "run"])
     c.add_argument("names", nargs="*", help="component names (default: all)")
-    c.add_argument("--arch", help="target gfx arch (default: registry default_arch)")
+    c.add_argument("--arch", help="GFX_ARCH, ';'-separated (default: registry gfx_arch_default)")
     c.add_argument("--mirror", help="rewrite the image registry host, e.g. an air-gapped mirror")
     c.add_argument("--image", help="ad-hoc image override (e.g. a local dev build)")
     c.add_argument("--remote", action="store_true",
@@ -568,7 +575,8 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("action", choices=["build", "push", "ref", "shell"])
     i.add_argument("--target", choices=["integration", "lr", "full"], default="full",
                    help="'integration' omits the component layers (no AMD images needed)")
-    i.add_argument("--arch", help="target gfx arch")
+    i.add_argument("--arch", help="GFX_ARCH, ';'-separated (e.g. 'gfx942;gfx950')")
+    i.add_argument("--rocm", help="ROCm version; CI passes this per stream")
     i.add_argument("--base", help="override BASE_IMAGE")
     i.add_argument("--builder", help="override BUILDER_IMAGE (needs /opt/rocm + hipcc)")
     i.add_argument("--mirror")
