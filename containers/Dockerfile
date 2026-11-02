@@ -14,10 +14,10 @@
 #   * minimap2 is a plain CMake project, compiled in a builder stage here.
 #
 # Every component is built from the pinned submodule source. We deliberately do
-# NOT consume the .docker.tar artifacts the component CI pipelines publish:
-# there is no agreed contract yet for how a downstream image should pick those
-# up. Revisit once that exists -- the CLAIR3_IMAGE/DEEPVARIANT_IMAGE args below
-# are the seam, so switching costs one build-arg.
+# NOT consume the prebuilt images the component pipelines publish: there is no
+# agreed contract yet for how a downstream image should pick those up. Revisit
+# once that exists -- the CLAIR3_IMAGE/DEEPVARIANT_IMAGE args below are the
+# seam, so switching costs one build-arg.
 #
 # The base is plain Ubuntu, not a ROCm image: minimap2 needs only ~670MB of
 # HIP runtime (measured), and the ML components carry their own ROCm. Pulling

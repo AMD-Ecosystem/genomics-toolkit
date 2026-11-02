@@ -40,9 +40,9 @@ class Components {
 
     /** The single self-contained rocbio image.
      *
-     *  Not arch-tagged: AISW CI builds one image covering every gfx target
-     *  (GFX_ARCH="gfx942;gfx950"), and tags it <job>:<build-id>. The ROCm
-     *  version likewise comes from the CI stream, not from this repo.
+     *  Not arch-tagged: one image covers every supported gfx target
+     *  (GFX_ARCH="gfx942;gfx950"). The ROCm version is chosen by the build
+     *  pipeline, not pinned in this repo.
      */
     static String unified(params) {
         def img = registry(params).image

@@ -57,28 +57,22 @@ rocbio components sync --remote   # advance to each tracked branch tip
 rocbio components list            # shows the pinned commit per component
 ```
 
-AMD-AIOSS submodules use **plain `git@github.com:` SSH URLs**, matching the
-deploy key CI authenticates with. If your default github.com SSH key belongs to
-a different account, those repos will 404 — pick one of:
+Some component repositories are access-restricted. If your default `github.com`
+SSH key belongs to an account without access, those submodules will 404 — point
+the clone at the right key:
 
 ```bash
-# A. explicit key, no config at all (also works for the initial clone)
-make submodules SSH_KEY=~/.ssh/<your-amd-key>
-export ROCBIO_SSH_KEY=~/.ssh/<your-amd-key>    # or set it once per shell
+make submodules SSH_KEY=~/.ssh/<your-key>
+export ROCBIO_SSH_KEY=~/.ssh/<your-key>        # or set it once per shell
+```
 
-# B. local URL rewrite onto an ssh_config alias, applied to every git command
+That works for the initial clone, which is the case that matters. If you prefer
+a persistent setup, map the host onto an `ssh_config` alias carrying the right
+identity and rewrite the URL for every git command:
+
+```bash
 git config --global \
-    url."git@amd.github.com:AMD-AIOSS/".insteadOf "git@github.com:AMD-AIOSS/"
-```
-
-For **B**, add the alias to `~/.ssh/config`:
-
-```
-Host amd.github.com
-    HostName github.com
-    PreferredAuthentications publickey
-    IdentityFile ~/.ssh/<your-amd-key>
-    IdentitiesOnly yes
+    url."git@<your-alias>:ORG/".insteadOf "git@github.com:ORG/"
 ```
 
 > Git 2.36's `includeIf "hasconfig:remote.*.url:"` would select the key
@@ -160,9 +154,9 @@ rocm/rocbio:0.1.0
 ```
 
 One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
-there is no arch-specific tag to choose. The ROCm version is set by the CI
-stream (`rocm-latest-version`, `rocm-previous-version`, `rocm-next-version`,
-`rocm-mainline`) rather than pinned in this repo.
+there is no arch-specific tag to choose. The ROCm version is selected by the
+build pipeline rather than pinned in this repo, so the same source builds
+against several ROCm releases.
 
 The components publish their own images alongside it — `rocm/minimap2`,
 `rocm/clair3`, `rocm/deepvariant` — but rocbio currently builds them from the
