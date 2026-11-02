@@ -208,3 +208,4 @@ rocbio                    the toolkit CLI
 
 - [docs/architecture.md](docs/architecture.md) — design decisions, Parabricks gap analysis, what to build next
 - [docs/gpu-scheduling.md](docs/gpu-scheduling.md) — why `accelerator` is not enough, and how `rocm-exec` works
+- [docs/requirements-status-plan.md](docs/requirements-status-plan.md) — requirements, verified status, and the roadmap
