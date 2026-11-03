@@ -128,13 +128,20 @@ already on PATH, so there are no nested containers. Outside, they default to
 ## Samplesheet
 
 ```csv
-sample,platform,fastq_1,fastq_2,bed
-HG002,ont,/data/HG002.fastq.gz,,
-HG003,ilmn,/data/HG003_R1.fq.gz,/data/HG003_R2.fq.gz,/data/exome.bed
+sample,platform,fastq_1,fastq_2,bam,bed
+HG002,ont,/data/HG002.fastq.gz,,,
+HG003,ilmn,/data/HG003_R1.fq.gz,/data/HG003_R2.fq.gz,,/data/exome.bed
+HG004,ilmn,,,/data/HG004.bam,
 ```
 
 `platform` is one of `ont`, `hifi`, `ilmn`; it selects the minimap2 preset, the
 Clair3 model and the DeepVariant `--model_type` automatically.
+
+Give a row either `fastq_1` or `bam`, never both. A `bam` row is taken as
+analysis-ready — it skips alignment and duplicate marking, the way `--in-bam`
+does for the incumbent — but is still sorted and indexed, because nothing
+guarantees an arbitrary input BAM is in coordinate order. Both kinds of row can
+appear in the same samplesheet.
 
 ## Profiles
 

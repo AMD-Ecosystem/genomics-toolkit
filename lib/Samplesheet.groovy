@@ -11,7 +11,7 @@ import nextflow.Nextflow
 class Samplesheet {
 
     static final List<String> PLATFORMS = ['ont', 'hifi', 'ilmn']
-    static final List<String> COLUMNS   = ['sample', 'platform', 'fastq_1', 'fastq_2', 'bed']
+    static final List<String> COLUMNS   = ['sample', 'platform', 'fastq_1', 'fastq_2', 'bam', 'bed']
 
     static List parseRow(Map row, String defaultPlatform) {
         def sample = row.sample?.toString()?.trim()
@@ -22,9 +22,31 @@ class Samplesheet {
         if( !(platform in PLATFORMS) )
             throw new IllegalArgumentException("sample '${sample}': platform '${platform}' is not one of ${PLATFORMS}")
 
-        def r1raw = row.fastq_1?.toString()?.trim()
-        if( !r1raw )
-            throw new IllegalArgumentException("sample '${sample}': 'fastq_1' is required")
+        def bedraw = row.bed?.toString()?.trim()
+        def bed    = bedraw ? Nextflow.file(bedraw, checkIfExists: true) : null
+
+        def r1raw  = row.fastq_1?.toString()?.trim()
+        def bamraw = row.bam?.toString()?.trim()
+
+        if( r1raw && bamraw )
+            throw new IllegalArgumentException("sample '${sample}': give either 'fastq_1' or 'bam', not both")
+        if( !r1raw && !bamraw )
+            throw new IllegalArgumentException("sample '${sample}': one of 'fastq_1' or 'bam' is required")
+
+        // A pre-aligned BAM enters downstream of alignment, so no reads and no
+        // aligner preset apply to it.
+        if( bamraw ) {
+            if( row.fastq_2?.toString()?.trim() )
+                throw new IllegalArgumentException("sample '${sample}': 'fastq_2' is meaningless alongside 'bam'")
+            def meta = [
+                id        : sample,
+                platform  : platform,
+                single_end: true,
+                input_type: 'bam',
+                bed       : bed
+            ]
+            return [ meta, [ Nextflow.file(bamraw, checkIfExists: true) ] ]
+        }
 
         def r1 = Nextflow.file(r1raw, checkIfExists: true)
         def r2raw = row.fastq_2?.toString()?.trim()
@@ -33,12 +55,12 @@ class Samplesheet {
         if( r2 && platform != 'ilmn' )
             throw new IllegalArgumentException("sample '${sample}': paired 'fastq_2' is only valid for platform 'ilmn'")
 
-        def bedraw = row.bed?.toString()?.trim()
         def meta = [
             id        : sample,
             platform  : platform,
             single_end: (r2 == null),
-            bed       : bedraw ? Nextflow.file(bedraw, checkIfExists: true) : null
+            input_type: 'fastq',
+            bed       : bed
         ]
         return [ meta, r2 ? [ r1, r2 ] : [ r1 ] ]
     }

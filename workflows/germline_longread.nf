@@ -35,6 +35,7 @@ workflow GERMLINE_LONGREAD {
     // duplicate marking only destroys real coverage
     ALIGN_AND_PREP(
         INPUT_CHECK.out.reads,
+        INPUT_CHECK.out.bams,
         PREPARE_REFERENCE.out.aligner_index,
         preset,
         false

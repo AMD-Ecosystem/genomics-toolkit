@@ -32,3 +32,6 @@ results-test/
 
 # component source: fetched by `rocbio components sync`, not tracked
 components/src/
+
+# GIAB benchmark data (fetched, not tracked)
+tests/giab/data/

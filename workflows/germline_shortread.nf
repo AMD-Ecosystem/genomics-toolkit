@@ -33,6 +33,7 @@ workflow GERMLINE_SHORTREAD {
 
     ALIGN_AND_PREP(
         INPUT_CHECK.out.reads,
+        INPUT_CHECK.out.bams,
         PREPARE_REFERENCE.out.aligner_index,
         preset,
         true

@@ -1,5 +1,6 @@
 include { MINIMAP2_ALIGN   } from '../../modules/local/minimap2/align/main'
 include { SAMTOOLS_SORT    } from '../../modules/local/samtools/main'
+include { SAMTOOLS_SORT as SAMTOOLS_SORT_INPUT } from '../../modules/local/samtools/main'
 include { SAMTOOLS_MARKDUP } from '../../modules/local/samtools/main'
 include { SAMTOOLS_INDEX   } from '../../modules/local/samtools/main'
 
@@ -12,10 +13,16 @@ include { SAMTOOLS_INDEX   } from '../../modules/local/samtools/main'
  *
  * minimap2 serves both lanes: `-x sr` for Illumina, `map-ont`/`map-hifi` for
  * long reads.
+ *
+ * Pre-aligned BAMs join after alignment and skip duplicate marking: `bam` in the
+ * samplesheet means analysis-ready, as `--in-bam` does for the incumbent. They
+ * are still sorted, because nothing guarantees an arbitrary input BAM is in
+ * coordinate order and indexing would then fail.
  */
 workflow ALIGN_AND_PREP {
     take:
     reads          // [ meta, [ fastq ] ]
+    bams           // [ meta, bam ]  pre-aligned input
     aligner_index  // path(mmi)
     preset         // val: map-ont | map-hifi | sr
     want_markdup   // val: duplicate marking is a short-read concept
@@ -41,7 +48,10 @@ workflow ALIGN_AND_PREP {
         ch_versions = ch_versions.mix(SAMTOOLS_SORT.out.versions)
     }
 
-    SAMTOOLS_INDEX(ch_bam)
+    SAMTOOLS_SORT_INPUT(bams, false)
+    ch_versions = ch_versions.mix(SAMTOOLS_SORT_INPUT.out.versions)
+
+    SAMTOOLS_INDEX(ch_bam.mix(SAMTOOLS_SORT_INPUT.out.bam))
     ch_versions = ch_versions.mix(SAMTOOLS_INDEX.out.versions)
 
     emit:
