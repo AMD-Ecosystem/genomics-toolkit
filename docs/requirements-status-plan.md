@@ -116,6 +116,7 @@ alignment-to-BAM problem (§5, phase 4).
 | **GIAB concordance, long read** | **HG003 ONT demo: SNP F1 0.99876, INDEL F1 0.83019** (Clair3 publishes 0.833), model r941_prom_hac_g360+g422 |
 | Venv metadata | 6 packages had duplicate dist-info; pip reported numpy 2.5.4 for a 2.1.3 module |
 | GPU vs CPU alignment | byte-identical concordance, so the GPU path is not the variable |
+| minimap2 vs BWA, identical reads | SNP F1 0.99740 vs 0.99775; the aligner costs 0.035pp, all of it precision |
 | BAM-start | mixed samplesheet: bam row reached the caller with no aligner in the DAG |
 | Tool-level CLI | `rocbio germline` placed BAM/BAI/VCF/TBI at the requested paths |
 
@@ -254,10 +255,11 @@ reproducible by a third party.
 | 3.2 | gVCF output + joint genotyping | gVCF ✅; joint genotyping ❌ |
 | 3.3 | Unified BAM metrics | ⚠️ partial |
 
-### Phase 4 — Throughput
+### Phase 4 — Throughput *(out of scope for this repo)*
 
-Reordered 2026-11-03 after measuring, which contradicted the original premise.
-These are HIP/C++ development in the components, not integration work here.
+Scoped out 2026-11-03: this repo integrates, it does not author components. All
+of these are HIP/C++ development. They are recorded as **upstream asks**, with
+the measured ceiling beside each so whoever picks them up can judge the payoff.
 
 | # | Item | Ceiling |
 |---|---|---|
@@ -269,7 +271,10 @@ These are HIP/C++ development in the components, not integration work here.
 GPU sort and mark-duplicates led this list on the assumption that staging bounded
 the lane. It does not: staging is 4.9% of wall time, so making it instant wins
 under 5%. The dominant cost is base alignment falling back to CPU for every
-paired read, and that fix belongs in minimap2, not in rocbio.
+paired read, and that fix belongs in minimap2.
+
+Within scope, throughput work is limited to what existing public tools offer:
+better flags, better parallelism, or substituting a faster published tool.
 
 ### Continuous
 
@@ -285,6 +290,11 @@ paired read, and that fix belongs in minimap2, not in rocbio.
 ## 6. Decisions
 
 ### Settled
+
+0. **Scope: integration only.** This repo wires existing components together.
+   Patches to a component go upstream as PRs; authoring a new accelerated
+   component does not happen here. Where a capability is missing, the first
+   question is which public tool already provides it.
 
 1. **Image tags carry the ROCm version** — now `rocm/rocbio:0.1.0-rocm10.0`. The
    same source builds against several ROCm releases in parallel, so the version
