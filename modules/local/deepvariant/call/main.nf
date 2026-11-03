@@ -10,10 +10,13 @@ process DEEPVARIANT_CALL {
     tuple path(fasta), path(fai)
 
     output:
-    tuple val(meta), path("*.vcf.gz")      , emit: vcf
-    tuple val(meta), path("*.vcf.gz.tbi")  , emit: tbi
-    tuple val(meta), path("*.g.vcf.gz")    , emit: gvcf, optional: true
-    tuple val(meta), path("*.visual_report.html"), emit: report, optional: true
+    // Exact names, not globs: `*.vcf.gz` also matches `*.g.vcf.gz`, which put
+    // two files in the vcf slot and handed hap.py three positional VCFs.
+    tuple val(meta), path("${task.ext.prefix ?: meta.id}.vcf.gz")      , emit: vcf
+    tuple val(meta), path("${task.ext.prefix ?: meta.id}.vcf.gz.tbi")  , emit: tbi
+    tuple val(meta), path("${task.ext.prefix ?: meta.id}.g.vcf.gz")    , emit: gvcf, optional: true
+    tuple val(meta), path("${task.ext.prefix ?: meta.id}.g.vcf.gz.tbi"), emit: gtbi, optional: true
+    tuple val(meta), path("*.visual_report.html")  , emit: report, optional: true
     path 'versions.yml'                    , emit: versions
 
     script:
@@ -47,7 +50,7 @@ process DEEPVARIANT_CALL {
     stub:
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
-    touch ${prefix}.vcf.gz ${prefix}.vcf.gz.tbi ${prefix}.g.vcf.gz
+    touch ${prefix}.vcf.gz ${prefix}.vcf.gz.tbi ${prefix}.g.vcf.gz ${prefix}.g.vcf.gz.tbi
     echo '"${task.process}": {deepvariant: stub}' > versions.yml
     """
 }

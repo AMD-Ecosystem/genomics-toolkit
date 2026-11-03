@@ -86,6 +86,8 @@ echo
 echo "ready in ${OUT}:"
 ls -lh "${REGION}.fa" HG003_R1.fastq.gz HG003_R2.fastq.gz truth.vcf.gz truth.bed 2>/dev/null | awk '{printf "  %-22s %s\n", $9, $5}'
 echo
+# Thresholds sit just under the measured baseline (SNP 0.99740, INDEL 0.99675)
+# so a real regression trips them while run-to-run noise does not.
 echo "run:  ./rocbio germline-sr --input ${OUT}/samplesheet.csv --fasta ${OUT}/${REGION}.fa \\"
-echo "        --truth_vcf ${OUT}/truth.vcf.gz --truth_bed ${OUT}/truth.bed \\"
-echo "        --min_snp_f1 0.99 --min_indel_f1 0.98 --outdir <dir>"
+echo "        --truth-vcf ${OUT}/truth.vcf.gz --truth-bed ${OUT}/truth.bed \\"
+echo "        --outdir <dir> -- --min_snp_f1 0.996 --min_indel_f1 0.995"

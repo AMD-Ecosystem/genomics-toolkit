@@ -23,10 +23,16 @@ process HAPPY_BENCHMARK {
     script:
     def prefix = task.ext.prefix ?: "${meta.id}.happy"
     def engine = params.happy_engine
-    def sdf    = engine == 'vcfeval' ? "--engine-vcfeval-template \$PWD/sdf" : ''
     """
+    # This image ships both hap.py and RTG off PATH, so resolve them rather than
+    # assume. Falling back to PATH keeps a differently-built image working.
+    export PATH="/opt/hap.py/bin:\$PATH"
+    RTG=\$(command -v rtg || echo /opt/hap.py/libexec/rtg-tools-install/rtg)
+
+    VCFEVAL_ARGS=""
     if [ "${engine}" = "vcfeval" ]; then
-        rtg format -o \$PWD/sdf ${fasta}
+        "\$RTG" format -o \$PWD/sdf ${fasta}
+        VCFEVAL_ARGS="--engine-vcfeval-path \$RTG --engine-vcfeval-template \$PWD/sdf"
     fi
 
     hap.py \\
@@ -36,12 +42,12 @@ process HAPPY_BENCHMARK {
         -r ${fasta} \\
         -o ${prefix} \\
         --engine ${engine} \\
-        ${sdf} \\
+        \${VCFEVAL_ARGS} \\
         --threads ${task.cpus}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        hap.py: \$(hap.py --version 2>&1 | head -1 || echo unknown)
+        hap.py: \$(hap.py --version 2>&1 | tail -1 || echo unknown)
         engine: ${engine}
     END_VERSIONS
     """

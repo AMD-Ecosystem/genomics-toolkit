@@ -111,7 +111,8 @@ alignment-to-BAM problem (§5, phase 4).
 | Per-task device binding | `ROCR_VISIBLE_DEVICES=0`; contention test serialised correctly |
 | Preflight in a Python-less image | detected gfx950 via KFD sysfs |
 | `bin/` injection into stock images | verified in `python:3.11-slim` |
-| Accuracy gate fires | stub F1 1.0: passes at 0.99, **fails at 1.01 with exit 1** |
+| Accuracy gate fires | real GIAB: passes at 0.996/0.995, **fails at 0.999 with exit 1** |
+| **GIAB concordance** | **HG003 chr20, 44x: SNP F1 0.99740, INDEL F1 0.99675** |
 | BAM-start | mixed samplesheet: bam row reached the caller with no aligner in the DAG |
 | Tool-level CLI | `rocbio germline` placed BAM/BAI/VCF/TBI at the requested paths |
 
@@ -131,7 +132,7 @@ alignment-to-BAM problem (§5, phase 4).
 | R5.1 | local / cluster / K8s | ⚠️ only local exercised |
 | R5.2 | container engines | ⚠️ only Docker + bare-host exercised |
 | R5.3 | offline | ⚠️ synthetic generator needs no network, but the GIAB gate does |
-| R6.1 | accuracy gate | ⚠️ **gate built and proven to fire; real GIAB numbers pending** |
+| R6.1 | accuracy gate | ✅ short-read lane measured and gated; ⚠️ long-read lane unmeasured |
 | R6.2 | vendor-neutral | ✅ hap.py runs from `jmcdani20/hap.py:v0.3.12` |
 | R7.1–7.2 | publishable | ✅ |
 
@@ -153,9 +154,10 @@ alignment-to-BAM problem (§5, phase 4).
 
 ### Known gaps and risks
 
-1. **No accuracy number yet.** The gate exists and is proven to fail when it
-   should; the GIAB HG003 chr20 run that produces the first real F1 is in
-   flight. Until it lands, "it runs" is still all we can claim. *Highest risk.*
+1. **The long-read lane still has no accuracy number.** The short-read lane is
+   measured (SNP F1 0.99740, INDEL F1 0.99675 on HG003 chr20) and gated. Clair3
+   has no equivalent evidence, and it is the lane we claim leadership in.
+   *Highest risk.*
 2. **An unexplained call-level change.** The long-read lane moved from 20 PASS
    to 19 PASS (same 20 records; one marginal call now filtered) after numpy was
    pinned down 2.5.4 → 2.1.3 by TensorFlow's `<2.2` cap and minimap2 moved
@@ -206,7 +208,7 @@ and breadth.
 
 | # | Item | State |
 |---|---|---|
-| 1.1 | GIAB accuracy gate — fail the build on F1 regression | gate built and proven to fire; **first real number pending** |
+| 1.1 | GIAB accuracy gate — fail the build on F1 regression | ✅ short-read: 0.99740 / 0.99675, gated at 0.996 / 0.995 |
 | 1.2 | Rebuild images; re-verify both lanes | ✅ |
 | 1.3 | Provision truth data (`tests/giab/fetch.sh`) | ✅ HG003 chr20, 1.6GB |
 | 1.4 | Find an ONT chr20 subset so the long-read lane can be measured | **not started** — blocks gap 3 |
@@ -287,5 +289,8 @@ throughput.
    name. Confirm it matches org convention before anything is published.
 5. **Workspace directory is named `nextflow`**, which reads like a fork of the
    workflow engine. Renaming to `rocbio` would match the manifest, CLI and image.
-9. **Thresholds for the gate.** Pick them from the first real GIAB run rather
-   than in advance; a number chosen blind either cannot fail or fails on arrival.
+9. **SNP F1 sits ~0.2pp below published DeepVariant numbers for this sample**
+   (0.9974 vs ~0.9995). The likely cause is the aligner: we realign with
+   minimap2 `-x sr` while DeepVariant's WGS model was trained on BWA-MEM
+   output. INDEL concordance is unaffected, which fits that explanation.
+   Unconfirmed — a BWA-aligned control run would settle it.
