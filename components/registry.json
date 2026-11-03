@@ -137,10 +137,10 @@
         "build_args": [
           "DV_GPU_BUILD=1",
           "DV_GPU_BACKEND=rocm",
-          "PYTHON_VERSION=3.12",
+          "PYTHON_VERSION={python}",
           "DV_VENV=/opt/venv",
           "DV_PYTHON_PREFIX=/opt/venv",
-          "DV_ROCM_LIB_PREFIX=/opt/venv/lib/python3.12/site-packages",
+          "DV_ROCM_LIB_PREFIX=/opt/venv/lib/python{python}/site-packages",
           "DV_PYTHON=/opt/venv/bin/python3"
         ]
       },
@@ -219,5 +219,7 @@
     "root": "components/src",
     "git_base": "https://github.com/AMD-Ecosystem",
     "git_base_note": "Override with --git-base (or ROCBIO_GIT_BASE) to build from development repos."
-  }
+  },
+  "python_default": "3.12",
+  "python_note": "Must match the CPython in BASE_IMAGE (ubuntu:24.04 -> 3.12). Unrelated to the pypy3.11 Clair3 installs, which is a second interpreter, not this one."
 }

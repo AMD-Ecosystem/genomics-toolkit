@@ -225,7 +225,7 @@ RUN set -eux; \
 # site-packages is not visible to them unless it is on PYTHONPATH.
 RUN set -eux; \
     mkdir -p /opt/deepvariant/wrappers; \
-    dvpy=/opt/venv/lib/python3.12/site-packages; \
+    dvpy="$(/opt/venv/bin/python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
     for t in run_deepvariant make_examples call_variants postprocess_variants \
              vcf_stats_report show_examples; do \
         [ -e "/opt/deepvariant/bin/${t}" ] || continue; \

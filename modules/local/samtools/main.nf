@@ -141,6 +141,8 @@ process SAMTOOLS_STATS {
 
     output:
     tuple val(meta), path("*.stats"), path("*.flagstat"), emit: stats
+    tuple val(meta), path("*.coverage"), emit: coverage
+    tuple val(meta), path("*.metrics.tsv"), emit: metrics
     path 'versions.yml'                                 , emit: versions
 
     script:
@@ -148,6 +150,31 @@ process SAMTOOLS_STATS {
     """
     samtools stats    -@ ${task.cpus} --reference ${fasta} ${bam} > ${prefix}.stats
     samtools flagstat -@ ${task.cpus} ${bam}                      > ${prefix}.flagstat
+    samtools coverage ${bam}                                      > ${prefix}.coverage
+
+    # One tidy row per sample. samtools stats is authoritative but unreadable;
+    # the numbers people actually ask for are scattered across three files.
+    sn() { grep -m1 "^SN\\s*\$1" ${prefix}.stats | cut -f3 | tr -d ' '; }
+    reads=\$(sn 'raw total sequences:')
+    mapped=\$(sn 'reads mapped:')
+    paired=\$(sn 'reads properly paired:')
+    dups=\$(sn 'reads duplicated:')
+
+    # coverage/meandepth are length-weighted over contigs that actually carry
+    # reads: a chr-subset BAM still lists every contig in its header, and
+    # including the empty ones would divide the depth by the whole genome.
+    read -r cov depth <<<"\$(awk 'NR>1 && \$4>0 {b+=\$3-\$2; c+=\$6*(\$3-\$2); d+=\$7*(\$3-\$2)}
+                             END{ if(b>0) printf "%.2f %.2f", c/b, d/b; else print "0 0" }' ${prefix}.coverage)"
+
+    pct() { awk -v n="\$1" -v d="\$2" 'BEGIN{ printf "%.2f", (d>0 ? 100*n/d : 0) }'; }
+
+    {
+      printf 'sample\\treads\\tmapped_pct\\tproperly_paired_pct\\tduplicate_pct\\tmean_depth\\tcoverage_pct\\n'
+      printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \\
+        "${meta.id}" "\${reads:-0}" "\$(pct "\${mapped:-0}" "\${reads:-0}")" \\
+        "\$(pct "\${paired:-0}" "\${reads:-0}")" "\$(pct "\${dups:-0}" "\${reads:-0}")" \\
+        "\${depth:-0}" "\${cov:-0}"
+    } > ${prefix}.metrics.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
@@ -157,5 +184,9 @@ process SAMTOOLS_STATS {
 
     stub:
     def prefix = task.ext.prefix ?: "${meta.id}"
-    "touch ${prefix}.stats ${prefix}.flagstat; echo '\"${task.process}\": {samtools: stub}' > versions.yml"
+    """
+    touch ${prefix}.stats ${prefix}.flagstat ${prefix}.coverage
+    printf 'sample\\treads\\tmapped_pct\\tproperly_paired_pct\\tduplicate_pct\\tmean_depth\\tcoverage_pct\\n${meta.id}\\t0\\t0\\t0\\t0\\t0\\t0\\n' > ${prefix}.metrics.tsv
+    echo '"${task.process}": {samtools: stub}' > versions.yml
+    """
 }
