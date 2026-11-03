@@ -34,4 +34,4 @@ results-test/
 components/src/
 
 # GIAB benchmark data (fetched, not tracked)
-tests/giab/data/
+tests/giab/data*/

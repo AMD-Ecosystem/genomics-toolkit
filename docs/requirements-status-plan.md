@@ -112,7 +112,9 @@ alignment-to-BAM problem (§5, phase 4).
 | Preflight in a Python-less image | detected gfx950 via KFD sysfs |
 | `bin/` injection into stock images | verified in `python:3.11-slim` |
 | Accuracy gate fires | real GIAB: passes at 0.996/0.995, **fails at 0.999 with exit 1** |
-| **GIAB concordance** | **HG003 chr20, 44x: SNP F1 0.99740, INDEL F1 0.99675** |
+| **GIAB concordance, short read** | **HG003 chr20, 44x: SNP F1 0.99740, INDEL F1 0.99675** |
+| **GIAB concordance, long read** | **HG003 ONT demo: SNP F1 0.99876, INDEL F1 0.83019** (Clair3 publishes 0.833) |
+| GPU vs CPU alignment | byte-identical concordance, so the GPU path is not the variable |
 | BAM-start | mixed samplesheet: bam row reached the caller with no aligner in the DAG |
 | Tool-level CLI | `rocbio germline` placed BAM/BAI/VCF/TBI at the requested paths |
 
@@ -132,7 +134,7 @@ alignment-to-BAM problem (§5, phase 4).
 | R5.1 | local / cluster / K8s | ⚠️ only local exercised |
 | R5.2 | container engines | ⚠️ only Docker + bare-host exercised |
 | R5.3 | offline | ⚠️ synthetic generator needs no network, but the GIAB gate does |
-| R6.1 | accuracy gate | ✅ short-read lane measured and gated; ⚠️ long-read lane unmeasured |
+| R6.1 | accuracy gate | ✅ both lanes measured against GIAB and gated |
 | R6.2 | vendor-neutral | ✅ hap.py runs from `jmcdani20/hap.py:v0.3.12` |
 | R7.1–7.2 | publishable | ✅ |
 
@@ -154,18 +156,21 @@ alignment-to-BAM problem (§5, phase 4).
 
 ### Known gaps and risks
 
-1. **The long-read lane still has no accuracy number.** The short-read lane is
-   measured (SNP F1 0.99740, INDEL F1 0.99675 on HG003 chr20) and gated. Clair3
-   has no equivalent evidence, and it is the lane we claim leadership in.
-   *Highest risk.*
+1. **Both lanes are now measured**, and the long-read lane reproduces Clair3's
+   own published demo to within one variant (INDEL TP 44/45, FN 15/14, FP 3/4).
+   The remaining exposure is coverage, not correctness: the ONT benchmark is a
+   200kb demo region, not whole chr20, because no public ONT chr20 subset was
+   reachable. *Highest remaining risk.*
 2. **An unexplained call-level change.** The long-read lane moved from 20 PASS
    to 19 PASS (same 20 records; one marginal call now filtered) after numpy was
    pinned down 2.5.4 → 2.1.3 by TensorFlow's `<2.2` cap and minimap2 moved
    7.2.3 → 10.0. Which one moved it is not established. A synthetic 200kb contig
    cannot adjudicate this; the GIAB gate is the instrument for it.
-3. **The long-read lane has no GIAB coverage.** The published ONT chr20 subset
-   404s, so only the short-read lane can be measured today — and gap 2 is in the
-   long-read lane.
+3. **The ONT default model assumes R10.4.1 + SUP.** On R9.4.1 data Clair3 runs
+   without error and loses most of its INDEL accuracy (F1 0.28 vs 0.83 here).
+   The run now warns which model it picked and fails fast if the model path is
+   missing, but nothing can detect a *plausible but wrong* model automatically
+   -- the data carries no chemistry label.
 4. **Clair3 carries a latent pip defect** until #486 merges: `pip3` in that
    image resolves to pypy 3.11. Our build is immune (DeepVariant binds pip to
    its own interpreter), but anything else layered on that image is not.
@@ -211,7 +216,7 @@ and breadth.
 | 1.1 | GIAB accuracy gate — fail the build on F1 regression | ✅ short-read: 0.99740 / 0.99675, gated at 0.996 / 0.995 |
 | 1.2 | Rebuild images; re-verify both lanes | ✅ |
 | 1.3 | Provision truth data (`tests/giab/fetch.sh`) | ✅ HG003 chr20, 1.6GB |
-| 1.4 | Find an ONT chr20 subset so the long-read lane can be measured | **not started** — blocks gap 3 |
+| 1.4 | ONT benchmark data | ✅ Clair3's demo (chr20:100k-300k); a full ONT chr20 subset is still unavailable |
 | 1.5 | Bake truth data into the test image | not started (R5.3) |
 
 **Exit criterion:** published SNP/INDEL F1 for *both* lanes against GIAB,

@@ -25,6 +25,14 @@ process CLAIR3_CALL {
     """
     mkdir -p ${meta.id}
 
+    # A wrong model is not an error to Clair3 -- it calls happily and the damage
+    # shows up only as degraded concordance, so check the path exists up front.
+    if [ ! -d "${params.clair3_model_dir}/${model}" ]; then
+        echo "rocbio: Clair3 model '${model}' not found in ${params.clair3_model_dir}" >&2
+        echo "rocbio: available: \$(ls ${params.clair3_model_dir} 2>/dev/null | tr '\\n' ' ')" >&2
+        exit 1
+    fi
+
     ${bind} run_clair3.sh \\
         --bam_fn=${bam} \\
         --ref_fn=${fasta} \\
