@@ -23,6 +23,25 @@ There is exactly one artefact to pull, validate, sign and ship — and a result
 reproduced one way reproduces the other, because it is the same binary either
 way.
 
+## One sample, familiar flags
+
+For the common single-sample case there is a front door using the flag
+vocabulary you already know:
+
+```bash
+rocbio germline --ref GRCh38.fa \
+    --in-fq HG003_R1.fq.gz HG003_R2.fq.gz \
+    --out-bam HG003.bam --out-variants HG003.vcf.gz
+
+rocbio germline --ref GRCh38.fa --platform ont \
+    --in-bam HG003.bam --out-variants HG003.vcf.gz
+```
+
+`--platform` picks the lane (`ont`/`hifi` → Clair3, `ilmn` → DeepVariant). It
+writes a samplesheet and runs the same pipeline, so this is a convenience, not a
+gatekeeper — every component stays directly invokable, and more than one sample
+still goes through `germline-lr` / `germline-sr`.
+
 ## What is inside
 
 | Component | Source | Role |

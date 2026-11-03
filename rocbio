@@ -240,6 +240,117 @@ def cmd_run(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
 
 
+# ------------------------------------------------------------- tool-style entry
+# The incumbent's vocabulary (--ref/--in-fq/--in-bam/--out-bam/--out-variants)
+# for the common single-sample case. It is a convenience over the samplesheet,
+# not a gatekeeper: the components stay directly invokable, and anything
+# involving more than one sample still goes through germline-lr/-sr.
+PLATFORM_PIPELINE = {"ont": "germline_lr", "hifi": "germline_lr", "ilmn": "germline_sr"}
+
+
+def cmd_germline(args: argparse.Namespace) -> int:
+    if bool(args.in_fq) == bool(args.in_bam):
+        sys.exit("rocbio: give exactly one of --in-fq or --in-bam")
+    if args.in_fq and len(args.in_fq) > 2:
+        sys.exit("rocbio: --in-fq takes one file (single-end) or two (paired)")
+    if args.in_fq and len(args.in_fq) == 2 and args.platform != "ilmn":
+        sys.exit(f"rocbio: paired --in-fq is only valid for --platform ilmn, not '{args.platform}'")
+
+    outdir = Path(args.outdir).resolve()
+    tracedir = outdir / "pipeline_info"
+    tracedir.mkdir(parents=True, exist_ok=True)
+
+    sample = args.sample
+    sheet = tracedir / "samplesheet.generated.csv"
+    if args.in_bam:
+        row = f"{sample},{args.platform},,,{Path(args.in_bam).resolve()},"
+    else:
+        fq = [str(Path(f).resolve()) for f in args.in_fq]
+        row = f"{sample},{args.platform},{fq[0]},{fq[1] if len(fq) > 1 else ''},,"
+    sheet.write_text("sample,platform,fastq_1,fastq_2,bam,bed\n" + row + "\n")
+    print(f"rocbio: generated {sheet}", flush=True)
+
+    gpus = detect_gpus()
+    arch = args.gfx_arch or (sorted({g['arch'] for g in gpus})[:1] or [None])[0]
+    maxforks = args.gpu_maxforks or max(1, len(gpus) // max(1, args.gpus_per_task))
+
+    cmd = [
+        nextflow_bin(),
+        "-log", str(tracedir / "nextflow.log"),
+        "run", str(ROOT),
+        "-profile", args.profile,
+        "--pipeline", PLATFORM_PIPELINE[args.platform],
+        "--input", str(sheet),
+        "--fasta", str(Path(args.ref).resolve()),
+        "--outdir", str(outdir),
+        "--tracedir", str(tracedir),
+        "--gpu_maxforks", str(maxforks),
+        "--gpus_per_task", str(args.gpus_per_task),
+    ]
+    if arch:
+        cmd += ["--gfx_arch", arch]
+    for flag, val in (("--truth_vcf", args.truth_vcf), ("--truth_bed", args.truth_bed)):
+        if val:
+            cmd += [flag, str(Path(val).resolve())]
+    for flag, val in (("--min_snp_f1", args.min_snp_f1), ("--min_indel_f1", args.min_indel_f1)):
+        if val is not None:
+            cmd += [flag, str(val)]
+    if args.resume:
+        cmd += ["-resume"]
+    if args.stub:
+        cmd += ["-stub-run"]
+    if args.work_dir:
+        cmd += ["-w", str(Path(args.work_dir).resolve())]
+    cmd += args.passthrough
+
+    print("rocbio:", " ".join(cmd), flush=True)
+    if args.dry_run:
+        return 0
+    rc = subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
+    if rc != 0:
+        return rc
+    return _place_outputs(outdir, sample, args)
+
+
+def _place_outputs(outdir: Path, sample: str, args: argparse.Namespace) -> int:
+    """Copy the pipeline's published files to the --out-* paths it was asked for."""
+    missing = []
+    if args.out_bam:
+        srcs = sorted((outdir / "alignment").glob(f"{sample}*.bam"))
+        if srcs:
+            dest = Path(args.out_bam).resolve()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(srcs[0], dest)
+            bai = srcs[0].with_suffix(srcs[0].suffix + ".bai")
+            if bai.exists():
+                shutil.copy2(bai, dest.with_suffix(dest.suffix + ".bai"))
+            print(f"rocbio: {dest}")
+        else:
+            missing.append(f"--out-bam: no {sample}*.bam under {outdir / 'alignment'}")
+
+    if args.out_variants:
+        vdir = outdir / "variants" / sample
+        # Clair3 publishes merge_output.vcf.gz; DeepVariant publishes <sample>.vcf.gz
+        pick = next((p for p in (vdir / f"{sample}.vcf.gz", vdir / "merge_output.vcf.gz")
+                     if p.exists()), None)
+        if pick:
+            dest = Path(args.out_variants).resolve()
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(pick, dest)
+            tbi = pick.with_suffix(pick.suffix + ".tbi")
+            if tbi.exists():
+                shutil.copy2(tbi, dest.with_suffix(dest.suffix + ".tbi"))
+            print(f"rocbio: {dest}")
+        else:
+            missing.append(f"--out-variants: no VCF under {vdir}")
+
+    if missing:
+        for m in missing:
+            print(f"rocbio: {m}", file=sys.stderr)
+        return 1
+    return 0
+
+
 # ------------------------------------------------------------------- components
 def cmd_components(args: argparse.Namespace) -> int:
     reg = registry()
@@ -613,6 +724,31 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--stub", action="store_true", help="dry-run the DAG with stub tasks")
         sp.add_argument("--dry-run", action="store_true", help="print the nextflow command only")
         sp.set_defaults(func=cmd_run)
+
+    g = sub.add_parser("germline", help="one sample, incumbent flag vocabulary "
+                                       "(--ref/--in-fq/--in-bam/--out-bam/--out-variants)")
+    g.add_argument("--ref", required=True, help="reference FASTA")
+    g.add_argument("--in-fq", dest="in_fq", nargs="+", metavar="FQ",
+                   help="reads: one file, or two for paired-end")
+    g.add_argument("--in-bam", dest="in_bam", help="pre-aligned BAM; skips alignment")
+    g.add_argument("--out-bam", dest="out_bam", help="write the analysis-ready BAM here")
+    g.add_argument("--out-variants", dest="out_variants", help="write the VCF here")
+    g.add_argument("--sample", default="sample", help="sample id used in outputs")
+    g.add_argument("--platform", choices=["ont", "hifi", "ilmn"], default="ilmn")
+    g.add_argument("--outdir", default="results", help="full pipeline output tree")
+    g.add_argument("--profile", default="native,local" if IN_CONTAINER else "docker,local")
+    g.add_argument("--gfx-arch", dest="gfx_arch")
+    g.add_argument("--gpus-per-task", dest="gpus_per_task", type=int, default=1)
+    g.add_argument("--gpu-maxforks", dest="gpu_maxforks", type=int)
+    g.add_argument("--truth-vcf", dest="truth_vcf")
+    g.add_argument("--truth-bed", dest="truth_bed")
+    g.add_argument("--min-snp-f1", dest="min_snp_f1", type=float)
+    g.add_argument("--min-indel-f1", dest="min_indel_f1", type=float)
+    g.add_argument("-w", "--work-dir", dest="work_dir")
+    g.add_argument("-resume", "--resume", action="store_true")
+    g.add_argument("--stub", action="store_true")
+    g.add_argument("--dry-run", action="store_true")
+    g.set_defaults(func=cmd_germline)
 
     c = sub.add_parser("components", help="list / inspect / verify / run the installed components")
     c.add_argument("action", choices=["list", "info", "verify", "sync", "build", "pull", "run"])
