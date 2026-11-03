@@ -226,6 +226,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         cmd += ["--truth_vcf", str(Path(args.truth_vcf).resolve())]
     if args.truth_bed:
         cmd += ["--truth_bed", str(Path(args.truth_bed).resolve())]
+    for flag, val in (("--min_snp_f1", args.min_snp_f1), ("--min_indel_f1", args.min_indel_f1)):
+        if val is not None:
+            cmd += [flag, str(val)]
     if args.resume:
         cmd += ["-resume"]
     if args.stub:
@@ -719,6 +722,8 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--gpu-maxforks", dest="gpu_maxforks", type=int)
         sp.add_argument("--truth-vcf", dest="truth_vcf")
         sp.add_argument("--truth-bed", dest="truth_bed")
+        sp.add_argument("--min-snp-f1", dest="min_snp_f1", type=float)
+        sp.add_argument("--min-indel-f1", dest="min_indel_f1", type=float)
         sp.add_argument("-w", "--work-dir", dest="work_dir")
         sp.add_argument("-resume", "--resume", action="store_true")
         sp.add_argument("--stub", action="store_true", help="dry-run the DAG with stub tasks")

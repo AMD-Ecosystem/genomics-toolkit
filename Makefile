@@ -65,6 +65,10 @@ stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
 smoke: tools testdata ## run the long-read lane end to end on the synthetic data
 	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_lr -ansi-log false
 
+.PHONY: benchmark
+benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="ilmn ont")
+	@./tests/giab/benchmark.sh $(LANES)
+
 .PHONY: doctor
 doctor: ## report local ROCm / container / Nextflow readiness
 	@./rocbio doctor

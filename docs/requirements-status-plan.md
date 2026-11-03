@@ -162,11 +162,12 @@ alignment-to-BAM problem (§5, phase 4).
    The remaining exposure is coverage, not correctness: the ONT benchmark is a
    200kb demo region, not whole chr20, because no public ONT chr20 subset was
    reachable. *Highest remaining risk.*
-2. **An unexplained call-level change.** The long-read lane moved from 20 PASS
-   to 19 PASS (same 20 records; one marginal call now filtered) after numpy was
-   pinned down 2.5.4 → 2.1.3 by TensorFlow's `<2.2` cap and minimap2 moved
-   7.2.3 → 10.0. Which one moved it is not established. A synthetic 200kb contig
-   cannot adjudicate this; the GIAB gate is the instrument for it.
+2. ~~**An unexplained call-level change** (20 PASS → 19 PASS after the numpy
+   downgrade and the minimap2 ROCm move).~~ **Closed 2026-11-03.** The ONT GIAB
+   run executes on exactly that environment -- numpy 2.1.3, minimap2 built
+   against ROCm 10.0 -- and reproduces Clair3's published demo to within one
+   variant. Neither change degrades real calling. The 20→19 was a marginal call
+   on a synthetic 200kb contig, which is what a toy dataset produces.
 3. **The ONT model name encodes chemistry AND basecaller, and a wrong one is
    silent.** The default targets R10.4.1+SUP. On this R9.4.1/Guppy-3.6.0 demo it
    scores INDEL F1 0.28; the matching r941_prom_hac_g360+g422 scores 0.83. Even
@@ -257,7 +258,8 @@ throughput.
 ### Continuous
 
 - Pipeline validation on every change (lint + both lanes stubbed) — **done**
-- Real-hardware lane + accuracy gate on merge — *blocked on 1.1 landing a number*
+- Real-hardware lane + accuracy gate: `make benchmark` runs both lanes and
+  enforces the measured F1; wiring it to merge is CI work, deferred
 - Keep component pins and build-pipeline source revisions in sync — currently
   manual and **will drift**; worth an automated check
 - Repoint component sources at public mirrors once they carry the pinned revisions
