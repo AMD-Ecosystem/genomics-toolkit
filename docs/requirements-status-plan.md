@@ -325,8 +325,18 @@ better flags, better parallelism, or substituting a faster published tool.
    name. Confirm it matches org convention before anything is published.
 5. **Workspace directory is named `nextflow`**, which reads like a fork of the
    workflow engine. Renaming to `rocbio` would match the manifest, CLI and image.
-9. **SNP F1 sits ~0.2pp below published DeepVariant numbers for this sample**
-   (0.9974 vs ~0.9995). The likely cause is the aligner: we realign with
-   minimap2 `-x sr` while DeepVariant's WGS model was trained on BWA-MEM
-   output. INDEL concordance is unaffected, which fits that explanation.
-   Unconfirmed — a BWA-aligned control run would settle it.
+9. ~~SNP F1 sits ~0.2pp below published numbers because we realign with minimap2
+   rather than BWA-MEM.~~ **Tested 2026-11-03 and largely wrong.** Feeding the
+   published BWA-aligned BAM for the same reads through `--in-bam` moves SNP F1
+   only 0.99740 → 0.99775 and INDEL 0.99675 → 0.99706.
+
+   The difference is entirely precision: minimap2 yields 108 SNP false positives
+   against BWA's 52, while INDEL recall is identical to the variant (TP 10580,
+   FN 48 both ways). The aligner is worth ~0.035pp, not ~0.2pp, so minimap2
+   `-x sr` is a sound choice for the short-read lane.
+
+   The ~0.9995 this was measured against came from recollection and was never
+   checked against a source. Under controlled conditions the best this data and
+   region produced was 0.99775, so the "gap" may be an artefact of comparing
+   against a half-remembered number from other conditions. Anchoring on an
+   unverified baseline was the actual mistake.
