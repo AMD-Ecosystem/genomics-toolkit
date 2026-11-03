@@ -178,8 +178,20 @@ alignment-to-BAM problem (§5, phase 4).
 4. **Clair3 carries a latent pip defect** until #486 merges: `pip3` in that
    image resolves to pypy 3.11. Our build is immune (DeepVariant binds pip to
    its own interpreter), but anything else layered on that image is not.
-5. **Unfused alignment→BAM.** Sort/markdup are CPU `samtools`; the short-read
-   lane is bounded by them regardless of aligner speed.
+5. **The short-read lane is bounded by CPU base-alignment, not by staging.**
+   Measured on HG003 chr20 44x (trace from `make benchmark`):
+
+   | stage | wall | share |
+   |---|---|---|
+   | MINIMAP2_ALIGN | 1009s | **71.5%** |
+   | DEEPVARIANT_CALL | 318s | 22.5% |
+   | sort + markdup + index + stats | 69s | **4.9%** |
+
+   `--gpu-chain` works (3311 GPU batches) but `--gpu-align` falls back for every
+   single pair: 9,480,040 fallback lines, exactly the pair count, all reading
+   `aligned on CPU (multi-segment read)`. Paired-end base alignment is not
+   implemented on the GPU, so 71.5% of the lane runs on CPU. The long-read lane
+   has zero fallbacks.
 6. **Public mirrors not ready.** The public minimap2 mirror is ~6 weeks behind
    our pinned commit (identical `VERSION` string, so this does not self-announce);
    the public DeepVariant mirror does not exist yet.
@@ -242,18 +254,22 @@ reproducible by a third party.
 | 3.2 | gVCF output + joint genotyping | gVCF ✅; joint genotyping ❌ |
 | 3.3 | Unified BAM metrics | ⚠️ partial |
 
-### Phase 4 — The real moat
+### Phase 4 — Throughput
 
-| # | Item |
-|---|---|
-| 4.1 | GPU coordinate sort (radix on `(refid, pos)`) |
-| 4.2 | GPU mark-duplicates |
-| 4.3 | GPU BQSR covariates |
-| 4.4 | Keep records GPU-resident between align → sort → caller |
+Reordered 2026-11-03 after measuring, which contradicted the original premise.
+These are HIP/C++ development in the components, not integration work here.
 
-4.4 is where the end-to-end win actually lives; the individual kernels are the
-easy part. Without this the short-read lane cannot approach incumbent
-throughput.
+| # | Item | Ceiling |
+|---|---|---|
+| 4.1 | **Paired-end GPU base alignment** (upstream minimap2) | up to 71.5% of the lane |
+| 4.2 | Keep records GPU-resident between align → sort → caller | removes host round-trips |
+| 4.3 | GPU coordinate sort / mark-duplicates | **≤4.9%** -- Amdahl bound |
+| 4.4 | GPU BQSR covariates | not currently in the lane |
+
+GPU sort and mark-duplicates led this list on the assumption that staging bounded
+the lane. It does not: staging is 4.9% of wall time, so making it instant wins
+under 5%. The dominant cost is base alignment falling back to CPU for every
+paired read, and that fix belongs in minimap2, not in rocbio.
 
 ### Continuous
 
