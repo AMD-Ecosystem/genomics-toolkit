@@ -144,7 +144,7 @@ alignment-to-BAM problem (§5, phase 4).
 
 | Component | Source | Pinned |
 |---|---|---|
-| Clair3 | upstream `HKU-BAL/Clair3` main | `9d1dd3f` |
+| Clair3 | upstream `HKU-BAL/Clair3` main | `f94e959` (v2.0.5) |
 | minimap2 | development repo | `2715360` |
 | DeepVariant | development repo, `amd-integration` | `e4f2bf47` |
 

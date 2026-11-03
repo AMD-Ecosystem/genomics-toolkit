@@ -1,3 +1,6 @@
+# Patterns here are filepath.Match, not shell globs: `*.bam` matches only at the
+# root, so anything nested needs `**/`. Benchmark data under tests/giab/data-*
+# was copied into the image because of exactly that.
 .git
 .tools
 work
@@ -5,12 +8,29 @@ results
 results-test
 .nextflow
 .nextflow.log*
-tests/data
 __pycache__
 *.pyc
-*.bam
-*.bai
-*.fa
-*.fa.gz
-*.fastq.gz
-*.mmi
+
+# NOT excluded: components/src. minimap2 is compiled by a stage in our own
+# Dockerfile, which COPYs it from this context. It is deleted from the image
+# afterwards, so it costs build context but no image size.
+
+# fetched test and benchmark data
+tests/data
+tests/giab/data-*
+
+# large artefacts wherever they appear
+**/*.bam
+**/*.bai
+**/*.cram
+**/*.crai
+**/*.fa
+**/*.fa.gz
+**/*.fna
+**/*.fna.gz
+**/*.fastq
+**/*.fastq.gz
+**/*.fq.gz
+**/*.vcf.gz
+**/*.vcf.gz.tbi
+**/*.mmi
