@@ -6,6 +6,7 @@ include { INPUT_CHECK       } from '../subworkflows/local/input_check'
 include { PREPARE_REFERENCE } from '../subworkflows/local/prepare_reference'
 include { ALIGN_AND_PREP    } from '../subworkflows/local/align_and_prep'
 include { BENCHMARK_VCF     } from '../subworkflows/local/benchmark_vcf'
+include { JOINT_GENOTYPE    } from '../subworkflows/local/joint_genotype'
 
 /*
  * Short-read germline lane: FASTQ -> minimap2 (-x sr) -> sort/markdup -> DeepVariant-ROCm
@@ -53,10 +54,18 @@ workflow GERMLINE_SHORTREAD {
     BENCHMARK_VCF(ch_vcf_tbi, PREPARE_REFERENCE.out.fasta_fai)
     ch_versions = ch_versions.mix(BENCHMARK_VCF.out.versions)
 
+    ch_joint = Channel.empty()
+    if (Rocbio.flag(params.joint)) {
+        JOINT_GENOTYPE(DEEPVARIANT_CALL.out.gvcf, params.cohort_id)
+        ch_joint    = JOINT_GENOTYPE.out.vcf
+        ch_versions = ch_versions.mix(JOINT_GENOTYPE.out.versions)
+    }
+
     COLLATE_VERSIONS(ch_versions.unique().collectFile(name: 'collated_versions.yml'))
 
     emit:
     vcf      = ch_vcf_tbi
+    joint    = ch_joint
     bam      = ALIGN_AND_PREP.out.bam_bai
     versions = COLLATE_VERSIONS.out.yml
 }

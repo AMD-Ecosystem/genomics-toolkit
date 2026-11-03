@@ -213,7 +213,7 @@ alignment-to-BAM problem (§5, phase 4).
 | GATK-replacement callers | ❌ |
 | somatic calling | ❌ |
 | BAM metrics | ⚠️ partial |
-| joint genotyping | ❌ |
+| joint genotyping | ✅ GLnexus (own image) |
 | RNA (STAR) | ❌ |
 | multi-node orchestration | ✅ **incumbent has none** |
 | resume / provenance / retry | ✅ **incumbent has none** |
@@ -252,7 +252,7 @@ reproducible by a third party.
 | # | Item | State |
 |---|---|---|
 | 3.1 | Build DeepVariant; validate the lane end to end | ✅ |
-| 3.2 | gVCF output + joint genotyping | gVCF ✅; joint genotyping ❌ |
+| 3.2 | gVCF output + joint genotyping | ✅ GLnexus, short-read lane |
 | 3.3 | Unified BAM metrics | ⚠️ partial |
 
 ### Phase 4 — Throughput *(out of scope for this repo)*

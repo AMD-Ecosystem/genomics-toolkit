@@ -26,6 +26,12 @@ workflow GERMLINE_LONGREAD {
     INPUT_CHECK(params.input, params.platform)
     ch_versions = ch_versions.mix(Channel.empty())
 
+    // Clair3's gVCF output is not wired up, so joint calling would silently
+    // produce nothing here rather than a cohort VCF.
+    if (Rocbio.flag(params.joint)) {
+        log.warn "rocbio: --joint is short-read only for now; the long-read lane does not emit gVCFs"
+    }
+
     // The ONT default targets R10.4.1/SUP. On older data Clair3 still runs and
     // still emits a VCF -- it just loses most of its INDEL accuracy -- so say
     // which model is in use rather than letting it pass silently.

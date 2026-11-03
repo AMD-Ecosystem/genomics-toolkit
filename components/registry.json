@@ -194,6 +194,21 @@
         "build": "prebuilt",
         "prebuilt_image": "jmcdani20/hap.py:v0.3.12"
       }
+    },
+    "glnexus": {
+      "gpu": false,
+      "role": "Joint genotyping of per-sample gVCFs into a cohort VCF",
+      "provides": [
+        "glnexus_cli"
+      ],
+      "verify": "glnexus_cli --help 2>&1 | head -1",
+      "standalone": "glnexus_cli --config DeepVariant_unfiltered a.g.vcf.gz b.g.vcf.gz > cohort.bcf",
+      "docs": "https://github.com/dnanexus-rnd/GLnexus",
+      "note": "Runs from its own published image; the joint caller is a separate concern from the per-sample callers and does not belong in the GPU image.",
+      "source": {
+        "build": "prebuilt",
+        "prebuilt_image": "ghcr.io/dnanexus-rnd/glnexus:v1.4.1"
+      }
     }
   },
   "rocm_default": "10.0",

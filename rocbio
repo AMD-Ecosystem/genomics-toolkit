@@ -229,6 +229,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     for flag, val in (("--min_snp_f1", args.min_snp_f1), ("--min_indel_f1", args.min_indel_f1)):
         if val is not None:
             cmd += [flag, str(val)]
+    if args.joint:
+        cmd += ["--joint", "true"]
+    if args.cohort_id:
+        cmd += ["--cohort_id", args.cohort_id]
     if args.resume:
         cmd += ["-resume"]
     if args.stub:
@@ -724,6 +728,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--truth-bed", dest="truth_bed")
         sp.add_argument("--min-snp-f1", dest="min_snp_f1", type=float)
         sp.add_argument("--min-indel-f1", dest="min_indel_f1", type=float)
+        sp.add_argument("--joint", action="store_true",
+                        help="gather per-sample gVCFs into a cohort VCF (short-read lane)")
+        sp.add_argument("--cohort-id", dest="cohort_id", help="name for the joint VCF")
         sp.add_argument("-w", "--work-dir", dest="work_dir")
         sp.add_argument("-resume", "--resume", action="store_true")
         sp.add_argument("--stub", action="store_true", help="dry-run the DAG with stub tasks")
