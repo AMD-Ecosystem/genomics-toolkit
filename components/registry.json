@@ -6,9 +6,17 @@
     "  docker run rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam   # individual",
     "  docker run rocbio rocbio germline-lr --input samples.csv ...          # integrated",
     "",
-    "Component SOURCE is tracked as git submodules under components/src, so the",
-    "exact commit behind every binary is recorded in this repo's history and a",
-    "build is reproducible from a single `git clone --recursive`.",
+    "Component SOURCE is not vendored here. It is cloned on demand into",
+    "components/src (gitignored) from `source.url`, or from `source_defaults.git_base`",
+    "when a component names no url of its own. An existing checkout is reused",
+    "untouched, so you can point any component at a local working tree.",
+    "",
+    "NOTE: `source.ref` holds BRANCH names, not commits, so a rebuild tracks",
+    "upstream and is NOT byte-reproducible over time. That is deliberate for now",
+    "-- it is how the Clair3 v2.0.4 -> v2.0.5 uplift was picked up and revalidated",
+    "-- but it does mean the only record of what a given image was built from is",
+    "the commit this repo's benchmark numbers were measured against. Pin these to",
+    "commit SHAs before cutting a release.",
     "",
     "Two build strategies, chosen per component:",
     "  build=dockerfile  the component ships its own Dockerfile and owns its",
@@ -30,7 +38,7 @@
     "name": "rocm/rocbio",
     "version": "0.1.0",
     "arch_tagged": false,
-    "registry_note": "Published to Docker Hub under the AMD ROCm org: https://hub.docker.com/u/rocm"
+    "registry_note": "NOT YET PUBLISHED. `rocm/` is AMD's curated Docker Hub org (https://hub.docker.com/u/rocm) and pushing there needs ROCm release sign-off, which this repo has not obtained. Treat this name as the intended release target, not as a pullable image: today it only exists in whatever local or internal registry you build into."
   },
   "components": {
     "minimap2": {
@@ -213,7 +221,7 @@
   },
   "rocm_default": "10.0",
   "gfx_arch_default": "gfx942;gfx950",
-  "_build_policy": "Components are built from the pinned submodule source. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam.",
+  "_build_policy": "Components are built from source checked out under components/src. The prebuilt images published by the component pipelines are deliberately NOT consumed: no contract exists yet for how a downstream image should consume them. The CLAIR3_IMAGE/DEEPVARIANT_IMAGE build args are the seam.",
   "_source_policy": "Component source is a local directory if present, otherwise cloned from git_base. Nothing is tracked as a submodule: the working tree stays unpinned so a developer can point at a local checkout freely.",
   "source_defaults": {
     "root": "components/src",

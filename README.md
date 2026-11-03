@@ -183,11 +183,13 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 | `--component_image_<name> <ref>` | run one process from a different image (dev build of a single component) |
 | `--image_registry <host>` | rewrite the image host for an air-gapped mirror |
 
-Images are published to Docker Hub under the
-[AMD ROCm org](https://hub.docker.com/u/rocm):
+The image is **not published yet**. `rocm/` is AMD's curated Docker Hub org and
+pushing there needs ROCm release sign-off, which this repo has not obtained, so
+treat the name below as the intended release target rather than something you
+can pull today — you build it yourself:
 
 ```
-rocm/rocbio:0.1.0
+rocm/rocbio:0.1.0        # make image
 ```
 
 One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
@@ -195,9 +197,10 @@ there is no arch-specific tag to choose. The ROCm version is selected by the
 build pipeline rather than pinned in this repo, so the same source builds
 against several ROCm releases.
 
-The components publish their own images alongside it — `rocm/minimap2`,
-`rocm/clair3`, `rocm/deepvariant` — but rocbio currently builds them from the
-pinned submodule source rather than consuming those artefacts.
+rocbio builds every component from source rather than consuming any prebuilt
+component image, because no contract exists yet for how a downstream image
+should consume them. The `CLAIR3_IMAGE` / `DEEPVARIANT_IMAGE` build args are the
+seam if that changes.
 
 ## Key options
 
@@ -221,7 +224,8 @@ pinned submodule source rather than consuming those artefacts.
 ```
 main.nf                   entry point, pipeline selection
 nextflow.config           params, profiles, tracing
-components/registry.json  what is installed, and which submodule it builds from\ncomponents/src/          component source, as git submodules
+components/registry.json  what is installed, and which source it builds from
+components/src/           component source, plain directories (gitignored)
 containers/Dockerfile     the self-contained image (targets: integration, full)
 conf/
   base.config             resource labels

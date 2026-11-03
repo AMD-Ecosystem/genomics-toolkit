@@ -45,11 +45,17 @@ alignment-to-BAM problem (§5, phase 4).
 - **R1.3** One image covers all supported GPUs — built `GFX_ARCH="gfx942;gfx950"`.
   No arch-specific tags.
 - **R1.4** ROCm version chosen by the build pipeline, never pinned in this repo.
-- **R1.5** Published to Docker Hub under the ROCm org.
+- **R1.5** Published to Docker Hub under the ROCm org. **Not met.** The name
+  `rocm/rocbio` is settled, but nothing is published: that namespace needs ROCm
+  release sign-off. Build it yourself with `make image`.
 
 ### R2 — Component provenance
 - **R2.1** Component source pinned by commit, so the exact source behind every
-  binary is recorded. *(Plain directories, not submodules — see decision 6.)*
+  binary is recorded. **Not met.** *(Plain directories, not submodules — see
+  decision 6.)* `source.ref` currently holds branch names, so a rebuild tracks
+  upstream rather than reproducing a past image. Deliberate while components
+  move fast — it is how the Clair3 v2.0.4 → v2.0.5 uplift was picked up and
+  revalidated — but these must become commit SHAs before a release.
 - **R2.2** Components built **from source**, not from prebuilt component images.
   No consumption contract for those exists yet; `CLAIR3_IMAGE` /
   `DEEPVARIANT_IMAGE` are the seam if that changes.
@@ -321,10 +327,16 @@ better flags, better parallelism, or substituting a faster published tool.
 3. **Public release sequencing.** Until both public component mirrors exist and
    carry the pinned revisions, an external contributor can only build the
    orchestration-only target.
-4. **Naming.** Components publish as `rocm/<tool>`; `rocm/rocbio` is a product
-   name. Confirm it matches org convention before anything is published.
+4. **Naming.** `rocm/rocbio` is confirmed as the image name (decided 2026-11-03).
+   Publication is a separate question and is **not** done: `rocm/` is AMD's
+   curated Docker Hub org and pushing there needs ROCm release sign-off this
+   repo has not obtained. The registry and README now say so rather than
+   claiming the image is pullable.
 5. **Workspace directory is named `nextflow`**, which reads like a fork of the
-   workflow engine. Renaming to `rocbio` would match the manifest, CLI and image.
+   workflow engine. Renaming to `rocbio` would match the manifest, CLI and image,
+   and costs almost nothing — no tracked file references the directory name and
+   there is no git remote yet. **Parked 2026-11-03 pending a team discussion on
+   the repo name.**
 9. ~~SNP F1 sits ~0.2pp below published numbers because we realign with minimap2
    rather than BWA-MEM.~~ **Tested 2026-11-03 and largely wrong.** Feeding the
    published BWA-aligned BAM for the same reads through `--in-bam` moves SNP F1

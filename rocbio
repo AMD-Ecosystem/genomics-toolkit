@@ -552,7 +552,7 @@ def python_version(reg: dict, args=None) -> str:
 
 
 def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
-    """Build one component image from its submodule."""
+    """Build one component image from its source checkout."""
     src = spec["source"]
     ctx = source_dir(reg, name, getattr(args, "src_root", None))
     env = os.environ.copy()
@@ -573,7 +573,8 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
     else:
         dockerfile = ctx / src["dockerfile"]
         if not dockerfile.is_file():
-            print(f"rocbio: {dockerfile} missing - is the submodule initialised?", file=sys.stderr)
+            print(f"rocbio: {dockerfile} missing - run `rocbio components sync` to fetch the source",
+                  file=sys.stderr)
             return 1
         cmd = ["docker", "build", "-f", str(dockerfile), "-t", component_tag(name, arch)]
         if src.get("arch_build_arg"):
@@ -593,22 +594,6 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
     if getattr(args, "dry_run", False):
         return 0
     return subprocess.call(cmd, cwd=ROOT, env=env)
-
-
-def git_ssh_args(ssh_key: str | None) -> list[str]:
-    """Unused by the clone path (which sets GIT_SSH_COMMAND directly); kept for
-    callers that need git invoked with a specific key."""
-    """Force a specific SSH key for the clone/fetch.
-
-    Some component submodules are access-restricted. If your default github.com
-    key belongs to a different account those repos 404, so allow pointing at the
-    right key without any global config. git 2.36's
-    `includeIf hasconfig:remote.*.url` would do this automatically, but it is not
-    available here (git 2.34) and does not apply to the initial clone anyway.
-    """
-    if not ssh_key:
-        return []
-    return ["-c", f"core.sshCommand=ssh -i {ssh_key} -o IdentitiesOnly=yes"]
 
 
 def source_dir(reg: dict, name: str, root: str | None = None) -> Path:
@@ -644,6 +629,11 @@ def ensure_sources(reg: dict, ssh_key: str | None = None,
     """
     env = os.environ.copy()
     if ssh_key:
+        # Some component repos are access-restricted. If the default github.com
+        # key belongs to a different account those repos 404, so allow pointing
+        # at the right key without touching global config. git 2.36's
+        # `includeIf hasconfig:remote.*.url` would do this automatically, but it
+        # is not available here (git 2.34) and does not apply to a clone anyway.
         env["GIT_SSH_COMMAND"] = f"ssh -i {ssh_key} -o IdentitiesOnly=yes"
 
     for name, spec in reg["components"].items():
