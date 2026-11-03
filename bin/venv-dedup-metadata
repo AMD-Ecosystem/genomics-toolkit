@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Remove stale .dist-info left behind when one layer installs over another.
+
+Building DeepVariant on top of the Clair3 image means pip installs a second time
+into the same venv. Some of those installs leave the previous distribution's
+metadata in place, so site-packages ends up with two .dist-info directories for
+one package. The files on disk are the newer version, but importlib.metadata
+returns whichever it finds first -- so `pip list` reported numpy 2.5.4 while the
+importable module was 2.1.3, and `pip check` invented a conflict against a
+constraint that was actually satisfied.
+
+Nothing at runtime depends on this, but provenance, SBOMs and any later
+`pip install` resolution all read the metadata rather than the module.
+
+The live version is taken from the imported module, not from the metadata: the
+metadata is the thing that is wrong. Python rather than bash because this needs
+the interpreter's own view of what is installed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import re
+import shutil
+import sys
+import sysconfig
+from pathlib import Path
+
+
+def canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def parse_dist_info(path: Path) -> tuple[str, str] | None:
+    m = re.match(r"^(?P<name>.+?)-(?P<ver>[0-9][^-]*)\.dist-info$", path.name)
+    if not m:
+        return None
+    return canonical(m.group("name")), m.group("ver")
+
+
+def top_level_packages(dist: Path) -> list[str]:
+    """Top-level importable names this distribution owns, from its RECORD."""
+    record = dist / "RECORD"
+    if not record.is_file():
+        return []
+    names: list[str] = []
+    for line in record.read_text(errors="replace").splitlines():
+        rel = line.split(",", 1)[0]
+        if "/" not in rel:
+            continue
+        head, rest = rel.split("/", 1)
+        if head.endswith(".dist-info") or head.endswith(".data"):
+            continue
+        if rest == "__init__.py" and head not in names:
+            names.append(head)
+    return names
+
+
+def live_version(modules: list[str]) -> str | None:
+    for mod in modules:
+        try:
+            m = importlib.import_module(mod)
+        except Exception:
+            continue
+        v = getattr(m, "__version__", None)
+        if isinstance(v, str) and v:
+            return v
+    return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--site", default=sysconfig.get_path("purelib"))
+    ap.add_argument("--apply", action="store_true",
+                    help="delete stale metadata (default: report only)")
+    args = ap.parse_args()
+
+    site = Path(args.site)
+    if not site.is_dir():
+        print(f"venv-dedup-metadata: no such directory: {site}", file=sys.stderr)
+        return 1
+
+    groups: dict[str, list[tuple[str, Path]]] = {}
+    for d in sorted(site.glob("*.dist-info")):
+        parsed = parse_dist_info(d)
+        if parsed:
+            groups.setdefault(parsed[0], []).append((parsed[1], d))
+
+    dupes = {n: v for n, v in groups.items() if len(v) > 1}
+    if not dupes:
+        print("venv-dedup-metadata: no duplicate distribution metadata")
+        return 0
+
+    unresolved = []
+    for name, entries in sorted(dupes.items()):
+        versions = ", ".join(v for v, _ in entries)
+        mods = []
+        for _, d in entries:
+            for m in top_level_packages(d):
+                if m not in mods:
+                    mods.append(m)
+        live = live_version(mods) or live_version([name.replace("-", "_")])
+
+        if live is None or all(v != live for v, _ in entries):
+            # Guessing here would delete the wrong metadata, which is worse than
+            # leaving it: a wrong version at least stays visible.
+            unresolved.append(f"{name} ({versions}); modules tried: {mods or [name]}")
+            continue
+
+        for ver, d in entries:
+            if ver == live:
+                print(f"  keep   {d.name}  (module reports {live})")
+                continue
+            print(f"  {'remove' if args.apply else 'stale '} {d.name}")
+            if args.apply:
+                shutil.rmtree(d)
+
+    if unresolved:
+        print("venv-dedup-metadata: could not determine the live version for:",
+              file=sys.stderr)
+        for u in unresolved:
+            print(f"  {u}", file=sys.stderr)
+        return 1
+
+    if not args.apply:
+        print("venv-dedup-metadata: re-run with --apply to remove the stale entries")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

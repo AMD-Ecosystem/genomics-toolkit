@@ -204,6 +204,11 @@ COPY --from=src-deepvariant /opt/models      /opt/models
 COPY --from=src-deepvariant /opt/smallmodels /opt/smallmodels
 
 RUN rocm-venv-ldconfig
+
+# DeepVariant installs into Clair3's venv, and some of those installs leave the
+# previous distribution's metadata behind. Fails the build if a duplicate cannot
+# be resolved, rather than shipping an image whose reported versions are wrong.
+RUN venv-dedup-metadata --apply
 RUN set -eux; \
     for m in ont hifi ilmn; do \
         [ -d "/opt/models/${m}" ] || { echo "Clair3 model '${m}' lost in merge"; exit 1; }; \

@@ -113,7 +113,8 @@ alignment-to-BAM problem (§5, phase 4).
 | `bin/` injection into stock images | verified in `python:3.11-slim` |
 | Accuracy gate fires | real GIAB: passes at 0.996/0.995, **fails at 0.999 with exit 1** |
 | **GIAB concordance, short read** | **HG003 chr20, 44x: SNP F1 0.99740, INDEL F1 0.99675** |
-| **GIAB concordance, long read** | **HG003 ONT demo: SNP F1 0.99876, INDEL F1 0.83019** (Clair3 publishes 0.833) |
+| **GIAB concordance, long read** | **HG003 ONT demo: SNP F1 0.99876, INDEL F1 0.83019** (Clair3 publishes 0.833), model r941_prom_hac_g360+g422 |
+| Venv metadata | 6 packages had duplicate dist-info; pip reported numpy 2.5.4 for a 2.1.3 module |
 | GPU vs CPU alignment | byte-identical concordance, so the GPU path is not the variable |
 | BAM-start | mixed samplesheet: bam row reached the caller with no aligner in the DAG |
 | Tool-level CLI | `rocbio germline` placed BAM/BAI/VCF/TBI at the requested paths |
@@ -166,11 +167,13 @@ alignment-to-BAM problem (§5, phase 4).
    pinned down 2.5.4 → 2.1.3 by TensorFlow's `<2.2` cap and minimap2 moved
    7.2.3 → 10.0. Which one moved it is not established. A synthetic 200kb contig
    cannot adjudicate this; the GIAB gate is the instrument for it.
-3. **The ONT default model assumes R10.4.1 + SUP.** On R9.4.1 data Clair3 runs
-   without error and loses most of its INDEL accuracy (F1 0.28 vs 0.83 here).
-   The run now warns which model it picked and fails fast if the model path is
-   missing, but nothing can detect a *plausible but wrong* model automatically
-   -- the data carries no chemistry label.
+3. **The ONT model name encodes chemistry AND basecaller, and a wrong one is
+   silent.** The default targets R10.4.1+SUP. On this R9.4.1/Guppy-3.6.0 demo it
+   scores INDEL F1 0.28; the matching r941_prom_hac_g360+g422 scores 0.83. Even
+   a near-miss costs real accuracy -- r941_prom_sup_g5014, right chemistry but
+   wrong basecaller, scores 0.76. The run warns which model it picked and fails
+   fast if the path is missing, but nothing can detect a plausible-but-wrong
+   model: the data carries no chemistry or basecaller label.
 4. **Clair3 carries a latent pip defect** until #486 merges: `pip3` in that
    image resolves to pypy 3.11. Our build is immune (DeepVariant binds pip to
    its own interpreter), but anything else layered on that image is not.

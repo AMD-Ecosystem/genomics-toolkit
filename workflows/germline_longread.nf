@@ -26,7 +26,7 @@ workflow GERMLINE_LONGREAD {
     INPUT_CHECK(params.input, params.platform)
     ch_versions = ch_versions.mix(Channel.empty())
 
-    // The ONT default targets R10.4.1/SUP. On R9.4.1 data Clair3 still runs and
+    // The ONT default targets R10.4.1/SUP. On older data Clair3 still runs and
     // still emits a VCF -- it just loses most of its INDEL accuracy -- so say
     // which model is in use rather than letting it pass silently.
     if (!params.clair3_model) {
@@ -36,8 +36,9 @@ workflow GERMLINE_LONGREAD {
             .first()
             .subscribe { p ->
                 log.warn "rocbio: Clair3 model '${Rocm.clair3Model(params, 'ont')}' " +
-                         "(assumes R10.4.1 + SUP). Older chemistry needs --clair3_model, " +
-                         "e.g. r941_prom_sup_g5014 for R9.4.1."
+                         "(assumes R10.4.1 + SUP). The model name encodes chemistry AND " +
+                         "basecaller, e.g. r941_prom_hac_g360+g422 is R9.4.1 + Guppy 3.6.0 hac. " +
+                         "Mismatched data still calls, just worse -- set --clair3_model to match."
             }
     }
 
