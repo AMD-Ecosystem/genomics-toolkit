@@ -66,8 +66,8 @@ smoke: tools testdata ## run the long-read lane end to end on the synthetic data
 	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_lr -ansi-log false
 
 .PHONY: benchmark
-benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="ilmn ont")
-	@./tests/giab/benchmark.sh $(LANES)
+benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="ilmn ont" KEEP=1)
+	@./tests/giab/benchmark.sh $(LANES) $(if $(KEEP),--keep,)
 
 .PHONY: doctor
 doctor: ## report local ROCm / container / Nextflow readiness
