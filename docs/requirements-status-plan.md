@@ -1,0 +1,291 @@
+# rocbio — Requirements, Status and Plan
+
+> Living document. Last reviewed: 2026-11-03.
+> Status claims below are marked ✅ only where they were verified by execution
+> on real hardware; everything else is explicitly marked unverified.
+
+---
+
+## 1. What we are building
+
+An open, GPU-accelerated secondary-analysis toolkit for **AMD Instinct**, as an
+alternative to NVIDIA Parabricks.
+
+Parabricks is the incumbent for FASTQ → BAM → VCF at 10–50× CPU speed. It is
+CUDA-only and closed, so a site with MI300X/MI355X has no GPU path for genomics.
+rocbio fills that gap.
+
+**Deliverable:** one self-contained container image, published as `rocm/rocbio`,
+that serves two audiences from the same binaries:
+
+| Audience | Interface |
+|---|---|
+| Tool users | plain binaries on `PATH` — `minimap2 …`, `run_clair3.sh …` |
+| Single sample | `rocbio germline --ref … --in-fq … --out-variants …` |
+| Pipeline users | `rocbio germline-lr --input samples.csv` (Nextflow underneath) |
+
+Running the same artefact every way means a result reproduced one way reproduces
+the others.
+
+### Strategic position
+
+The **long-read lane is where ROCm can lead rather than catch up.** Parabricks
+ships DeepVariant but no Clair3, so `minimap2-GPU → Clair3-ROCm` has no NVIDIA
+equivalent. The short-read lane is catch-up work and is gated on the fused
+alignment-to-BAM problem (§5, phase 4).
+
+---
+
+## 2. Requirements
+
+### R1 — Packaging
+- **R1.1** One self-contained image containing every component. *(matches the
+  incumbent's packaging model)*
+- **R1.2** Every tool directly invokable; no mandatory CLI gatekeeper.
+- **R1.3** One image covers all supported GPUs — built `GFX_ARCH="gfx942;gfx950"`.
+  No arch-specific tags.
+- **R1.4** ROCm version chosen by the build pipeline, never pinned in this repo.
+- **R1.5** Published to Docker Hub under the ROCm org.
+
+### R2 — Component provenance
+- **R2.1** Component source pinned by commit, so the exact source behind every
+  binary is recorded. *(Plain directories, not submodules — see decision 6.)*
+- **R2.2** Components built **from source**, not from prebuilt component images.
+  No consumption contract for those exists yet; `CLAIR3_IMAGE` /
+  `DEEPVARIANT_IMAGE` are the seam if that changes.
+- **R2.3** Never fork a component's build recipe. Components shipping a
+  Dockerfile build with it; plain CMake projects build in a stage here. Changes
+  a component needs go upstream to that component.
+- **R2.4** ~~Each component's ML runtime isolated in its own prefix.~~
+  **Superseded 2026-11-03:** every component now shares **one** venv and **one**
+  ROCm. Isolation cost three ROCm copies and ~7GB; PyTorch-ROCm and
+  TensorFlow-ROCm coexist over a single ROCm SDK 10.0. See decision 7.
+
+### R3 — Pipelines
+- **R3.1** Long-read germline: minimap2-GPU → sort → Clair3-ROCm → VCF.
+- **R3.2** Short-read germline: minimap2 `-x sr` → sort/markdup → DeepVariant → VCF.
+- **R3.3** Multi-sample from a samplesheet, with resume and provenance.
+- **R3.4** Single-sample, single-command, tool-level entry points.
+- **R3.5** Start from BAM, not only FASTQ.
+
+### R4 — GPU correctness
+- **R4.1** Each task bound to distinct device(s). Nextflow's `accelerator` is a
+  scheduling hint only — ignored on local, not translated to cluster GPU flags,
+  and provides no isolation.
+- **R4.2** Fail fast if no GPU is visible in the task sandbox; silent CPU
+  fallback is the most expensive failure mode in GPU genomics.
+- **R4.3** Helpers must be dependency-free (bash only) — they run inside
+  arbitrary component images, some of which have no Python.
+
+### R5 — Portability
+- **R5.1** Local, cluster and Kubernetes execution from one codebase.
+- **R5.2** Docker, Podman, Singularity, Apptainer, and bare-host.
+- **R5.3** Must work without internet at run time (test nodes are often
+  isolated); all test data baked in or generated offline.
+
+### R6 — Correctness evidence
+- **R6.1** Concordance against a public truth set (GIAB), gating the build.
+- **R6.2** The accuracy tool must stay vendor-neutral and must not run from our
+  own image.
+
+### R7 — Openness
+- **R7.1** Repo publishable: no internal infrastructure names, hosts or
+  artefact conventions in any tracked file.
+- **R7.2** Public-facing links must resolve for a reader without internal access.
+
+---
+
+## 3. Status
+
+### Verified by execution on MI355X
+
+| Capability | Evidence |
+|---|---|
+| minimap2 GPU align | 2000/2000 reads, exit 0, GPU chain workers active |
+| minimap2 on ROCm 10.0 | rebuilt against the venv ROCm; 2000/2000 reads, exit 0 |
+| Clair3-ROCm calling | v2.0.4, 20 records / 19 PASS |
+| DeepVariant-ROCm calling | v1.10.0, 14 records + gVCF |
+| Both lanes from one image | long read 46 s, short read ~4 min, no nested containers |
+| One venv, one ROCm | torch 2.13.0+rocm10.0.0 and TF 2.19.1 over ROCm SDK 10.0.0 |
+| Image size | 24.6GB → **17.7GB** after deduplicating ROCm |
+| Per-task device binding | `ROCR_VISIBLE_DEVICES=0`; contention test serialised correctly |
+| Preflight in a Python-less image | detected gfx950 via KFD sysfs |
+| `bin/` injection into stock images | verified in `python:3.11-slim` |
+| Accuracy gate fires | stub F1 1.0: passes at 0.99, **fails at 1.01 with exit 1** |
+| BAM-start | mixed samplesheet: bam row reached the caller with no aligner in the DAG |
+| Tool-level CLI | `rocbio germline` placed BAM/BAI/VCF/TBI at the requested paths |
+
+### Requirement status
+
+| | Requirement | Status |
+|---|---|---|
+| R1.1–1.5 | Packaging | ✅ |
+| R2.1–2.3 | Provenance | ✅ |
+| R2.4 | ML runtime isolation | ⛔ superseded — one shared venv by design |
+| R3.1 | Long-read lane | ✅ |
+| R3.2 | Short-read lane | ✅ |
+| R3.3 | Multi-sample | ✅ |
+| R3.4 | Tool-level CLI | ✅ `rocbio germline` |
+| R3.5 | BAM input | ✅ `bam` column / `--in-bam` |
+| R4.1–4.3 | GPU correctness | ✅ |
+| R5.1 | local / cluster / K8s | ⚠️ only local exercised |
+| R5.2 | container engines | ⚠️ only Docker + bare-host exercised |
+| R5.3 | offline | ⚠️ synthetic generator needs no network, but the GIAB gate does |
+| R6.1 | accuracy gate | ⚠️ **gate built and proven to fire; real GIAB numbers pending** |
+| R6.2 | vendor-neutral | ✅ hap.py runs from `jmcdani20/hap.py:v0.3.12` |
+| R7.1–7.2 | publishable | ✅ |
+
+### Component pins
+
+| Component | Source | Pinned |
+|---|---|---|
+| Clair3 | upstream `HKU-BAL/Clair3` main | `9d1dd3f` |
+| minimap2 | development repo | `2715360` |
+| DeepVariant | development repo, `amd-integration` | `e4f2bf47` |
+
+### Upstream contributions
+
+| Change | Where | State |
+|---|---|---|
+| Build into a virtualenv (`DV_VENV`, `DV_PYTHON*`) | AMD-AIOSS/deepvariant #5 | merged |
+| Bind pip to the selected interpreter | AMD-AIOSS/deepvariant #6 | merged |
+| Keep pypy out of the venv bin | HKU-BAL/Clair3 #486 | open |
+
+### Known gaps and risks
+
+1. **No accuracy number yet.** The gate exists and is proven to fail when it
+   should; the GIAB HG003 chr20 run that produces the first real F1 is in
+   flight. Until it lands, "it runs" is still all we can claim. *Highest risk.*
+2. **An unexplained call-level change.** The long-read lane moved from 20 PASS
+   to 19 PASS (same 20 records; one marginal call now filtered) after numpy was
+   pinned down 2.5.4 → 2.1.3 by TensorFlow's `<2.2` cap and minimap2 moved
+   7.2.3 → 10.0. Which one moved it is not established. A synthetic 200kb contig
+   cannot adjudicate this; the GIAB gate is the instrument for it.
+3. **The long-read lane has no GIAB coverage.** The published ONT chr20 subset
+   404s, so only the short-read lane can be measured today — and gap 2 is in the
+   long-read lane.
+4. **Clair3 carries a latent pip defect** until #486 merges: `pip3` in that
+   image resolves to pypy 3.11. Our build is immune (DeepVariant binds pip to
+   its own interpreter), but anything else layered on that image is not.
+5. **Unfused alignment→BAM.** Sort/markdup are CPU `samtools`; the short-read
+   lane is bounded by them regardless of aligner speed.
+6. **Public mirrors not ready.** The public minimap2 mirror is ~6 weeks behind
+   our pinned commit (identical `VERSION` string, so this does not self-announce);
+   the public DeepVariant mirror does not exist yet.
+7. **Coverage is 2 of ~60 incumbent tools.**
+
+---
+
+## 4. Coverage vs the incumbent
+
+| Incumbent capability | rocbio |
+|---|---|
+| long-read align | ✅ GPU |
+| long-read DL caller | ✅ **no incumbent equivalent** |
+| short-read DL caller | ✅ |
+| single-command tool entry points | ✅ |
+| start from BAM | ✅ |
+| fused FASTQ→BAM (align+sort+markdup+BQSR) | ❌ unfused |
+| GATK-replacement callers | ❌ |
+| somatic calling | ❌ |
+| BAM metrics | ⚠️ partial |
+| joint genotyping | ❌ |
+| RNA (STAR) | ❌ |
+| multi-node orchestration | ✅ **incumbent has none** |
+| resume / provenance / retry | ✅ **incumbent has none** |
+| open source | ✅ |
+
+We lead on orchestration, portability and openness. They lead on fused kernels
+and breadth.
+
+---
+
+## 5. Plan
+
+### Phase 1 — Make the lanes credible *(in progress)*
+
+| # | Item | State |
+|---|---|---|
+| 1.1 | GIAB accuracy gate — fail the build on F1 regression | gate built and proven to fire; **first real number pending** |
+| 1.2 | Rebuild images; re-verify both lanes | ✅ |
+| 1.3 | Provision truth data (`tests/giab/fetch.sh`) | ✅ HG003 chr20, 1.6GB |
+| 1.4 | Find an ONT chr20 subset so the long-read lane can be measured | **not started** — blocks gap 3 |
+| 1.5 | Bake truth data into the test image | not started (R5.3) |
+
+**Exit criterion:** published SNP/INDEL F1 for *both* lanes against GIAB,
+reproducible by a third party.
+
+### Phase 2 — Parabricks-shaped interface
+
+| # | Item | State |
+|---|---|---|
+| 2.1 | Tool-level CLI with the incumbent's flag vocabulary | ✅ `rocbio germline` |
+| 2.2 | BAM-start support | ✅ `bam` column / `--in-bam` |
+| 2.3 | Merge the two lane workflows into one parameterised `germline` | partly moot — `rocbio germline` already presents one command; merging the `.nf` files is now cosmetic |
+
+### Phase 3 — Close the short-read lane
+
+| # | Item | State |
+|---|---|---|
+| 3.1 | Build DeepVariant; validate the lane end to end | ✅ |
+| 3.2 | gVCF output + joint genotyping | gVCF ✅; joint genotyping ❌ |
+| 3.3 | Unified BAM metrics | ⚠️ partial |
+
+### Phase 4 — The real moat
+
+| # | Item |
+|---|---|
+| 4.1 | GPU coordinate sort (radix on `(refid, pos)`) |
+| 4.2 | GPU mark-duplicates |
+| 4.3 | GPU BQSR covariates |
+| 4.4 | Keep records GPU-resident between align → sort → caller |
+
+4.4 is where the end-to-end win actually lives; the individual kernels are the
+easy part. Without this the short-read lane cannot approach incumbent
+throughput.
+
+### Continuous
+
+- Pipeline validation on every change (lint + both lanes stubbed) — **done**
+- Real-hardware lane + accuracy gate on merge — *blocked on 1.1 landing a number*
+- Keep component pins and build-pipeline source revisions in sync — currently
+  manual and **will drift**; worth an automated check
+- Repoint component sources at public mirrors once they carry the pinned revisions
+
+---
+
+## 6. Decisions
+
+### Settled
+
+1. **Image tags carry the ROCm version** — now `rocm/rocbio:0.1.0-rocm10.0`. The
+   same source builds against several ROCm releases in parallel, so the version
+   alone is ambiguous. No arch component: one image covers every supported GPU.
+2. **Only the complete image is published.** The partial build targets exist so
+   that validation and the long-read lane need not wait on the slowest
+   component; publishing them would fragment the one-image promise. `image push`
+   refuses any target other than the complete one.
+6. **Component source is a plain directory, not a submodule.** The pin lived in
+   repo metadata, a local checkout could not be substituted without surgery, and
+   public and development orgs use different branch names so one pin could not
+   serve both. Refs resolve per-org from `components/registry.json`.
+7. **One venv, one ROCm.** DeepVariant builds on top of the Clair3 image, so a
+   single venv holds PyTorch-ROCm and TensorFlow-ROCm over one ROCm SDK, and
+   minimap2 compiles against that same ROCm. This reverses R2.4. The cost is
+   that the stricter pin wins — TensorFlow 2.19 caps numpy at `<2.2`, so Clair3
+   dropped from 2.5.4 to 2.1.3 (see gap 2).
+8. **The accuracy gate fails closed.** A missing or empty F1 cell counts as a
+   failure, not a pass: hap.py leaves the cell blank when a type has no truth
+   records, and silently not measuring is what the gate exists to catch.
+
+### Open
+
+3. **Public release sequencing.** Until both public component mirrors exist and
+   carry the pinned revisions, an external contributor can only build the
+   orchestration-only target.
+4. **Naming.** Components publish as `rocm/<tool>`; `rocm/rocbio` is a product
+   name. Confirm it matches org convention before anything is published.
+5. **Workspace directory is named `nextflow`**, which reads like a fork of the
+   workflow engine. Renaming to `rocbio` would match the manifest, CLI and image.
+9. **Thresholds for the gate.** Pick them from the first real GIAB run rather
+   than in advance; a number chosen blind either cannot fail or fails on arrival.
