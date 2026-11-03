@@ -27,8 +27,20 @@ workflow BENCHMARK_VCF {
         ch_summary  = HAPPY_BENCHMARK.out.summary
         ch_versions = ch_versions.mix(HAPPY_BENCHMARK.out.versions)
 
+        def minSnp   = params.min_snp_f1
+        def minIndel = params.min_indel_f1
+
         ch_summary.subscribe { meta, csv ->
-            log.info "rocbio: hap.py summary for ${meta.id} -> ${csv}"
+            def f1 = Happy.parseSummary(csv)
+            def problems = Happy.check(f1, minSnp, minIndel)
+            if (problems) {
+                // the gate is the point: a regression must stop the run, not
+                // leave a passing exit code with a bad number in the log
+                error "rocbio: accuracy gate failed for ${meta.id} (${Happy.describe(f1)})\n" +
+                      problems.collect { "  - ${it}" }.join('\n')
+            }
+            log.info "rocbio: hap.py ${meta.id} ${Happy.describe(f1)}" +
+                     (minSnp == null && minIndel == null ? ' (no threshold set)' : ' [gate passed]')
         }
     }
 
