@@ -38,7 +38,7 @@
     "name": "rocm/rocbio",
     "version": "0.1.0",
     "arch_tagged": false,
-    "registry_note": "NOT YET PUBLISHED. `rocm/` is AMD's curated Docker Hub org (https://hub.docker.com/u/rocm) and pushing there needs ROCm release sign-off, which this repo has not obtained. Treat this name as the intended release target, not as a pullable image: today it only exists in whatever local or internal registry you build into."
+    "registry_note": "Image name only. `make image` builds into your local or internal registry; this repo does not push."
   },
   "components": {
     "minimap2": {

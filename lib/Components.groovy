@@ -48,7 +48,7 @@ class Components {
      *
      *  Not arch-tagged: one image covers every supported gfx target
      *  (GFX_ARCH="gfx942;gfx950"). The tag carries the ROCm version because the
-     *  same source is built against several ROCm releases in parallel.
+     *  build is parameterised by it; 10.0 is the version we validate against.
      */
     static String unified(params) {
         def img = registry(params).image

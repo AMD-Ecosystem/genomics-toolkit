@@ -39,3 +39,6 @@ tests/giab/data*/
 # the BWA-aligned control BAM (1.1GB, fetched on demand)
 tests/giab/data-*/*.bam
 tests/giab/data-*/*.bam.bai
+
+# planning notes, not part of the deliverable
+docs/requirements-status-plan.md

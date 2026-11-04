@@ -183,19 +183,16 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 | `--component_image_<name> <ref>` | run one process from a different image (dev build of a single component) |
 | `--image_registry <host>` | rewrite the image host for an air-gapped mirror |
 
-The image is **not published yet**. `rocm/` is AMD's curated Docker Hub org and
-pushing there needs ROCm release sign-off, which this repo has not obtained, so
-treat the name below as the intended release target rather than something you
-can pull today — you build it yourself:
+Build the image with `make image`:
 
 ```
-rocm/rocbio:0.1.0        # make image
+rocm/rocbio:0.1.0-rocm10.0
 ```
 
 One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
-there is no arch-specific tag to choose. The ROCm version is selected by the
-build pipeline rather than pinned in this repo, so the same source builds
-against several ROCm releases.
+there is no arch-specific tag to choose. ROCm 10.0 is what we build and validate
+against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and the tag
+carries it, so other ROCm releases can be built from the same source.
 
 rocbio builds every component from source rather than consuming any prebuilt
 component image, because no contract exists yet for how a downstream image
@@ -249,4 +246,3 @@ rocbio                    the toolkit CLI
 
 - [docs/architecture.md](docs/architecture.md) — design decisions, Parabricks gap analysis, what to build next
 - [docs/gpu-scheduling.md](docs/gpu-scheduling.md) — why `accelerator` is not enough, and how `rocm-exec` works
-- [docs/requirements-status-plan.md](docs/requirements-status-plan.md) — requirements, verified status, and the roadmap

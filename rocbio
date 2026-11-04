@@ -109,7 +109,8 @@ def unified_image(reg: dict, rocm: str | None = None, mirror: str | None = None)
     """The one self-contained rocbio image.
 
     Not arch-tagged (one image covers every gfx target), but the tag carries the
-    ROCm version: the same source is built against several ROCm releases.
+    ROCm version because the build is parameterised by it. 10.0 is the version
+    we validate against.
     """
     img = reg["image"]
     ref = f"{img['name']}:{img['version']}-rocm{rocm or reg['rocm_default']}"
