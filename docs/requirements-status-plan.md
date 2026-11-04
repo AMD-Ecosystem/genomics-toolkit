@@ -297,6 +297,16 @@ better flags, better parallelism, or substituting a faster published tool.
 
 ### Settled
 
+**Why this is not a Nextflow fork.** AIOSS-6491 was written expecting us to
+*extend* Nextflow. It needs no extending: it is a hardware-agnostic JVM
+orchestrator with no GPU kernels, and it already dispatches to Instinct with
+ordinary config and workflow files. hipSHIFT reached the same verdict
+independently (`AMD-AIOSS/nextflow`, 2026-09-08: *"no port or AMD deliverable —
+GPU enablement belongs to the downstream genomics payloads it schedules"*). So
+the task became wiring the ported components into pipelines, which is what this
+repo is. `rocbio` is the product name for that layer; the repo stays `nextflow`
+for now (decision 5).
+
 0. **Scope: integration only.** This repo wires existing components together.
    Patches to a component go upstream as PRs; authoring a new accelerated
    component does not happen here. Where a capability is missing, the first
@@ -332,11 +342,13 @@ better flags, better parallelism, or substituting a faster published tool.
    curated Docker Hub org and pushing there needs ROCm release sign-off this
    repo has not obtained. The registry and README now say so rather than
    claiming the image is pullable.
-5. **Workspace directory is named `nextflow`**, which reads like a fork of the
-   workflow engine. Renaming to `rocbio` would match the manifest, CLI and image,
-   and costs almost nothing — no tracked file references the directory name and
-   there is no git remote yet. **Parked 2026-11-03 pending a team discussion on
-   the repo name.**
+5. **Repo stays `nextflow` for now** (2026-11-03), with a rename under
+   discussion. Two things argue for renaming eventually: the name reads like a
+   fork of the workflow engine, which the note opening this section explains it
+   is not; and `AMD-AIOSS/nextflow` already exists as a *different* project
+   (hipSHIFT's GPU-dispatch verification artifact), so the obvious remote name
+   is taken by something else. The cost is near-zero whenever it is called — no
+   tracked file references the directory name and there is no git remote yet.
 9. ~~SNP F1 sits ~0.2pp below published numbers because we realign with minimap2
    rather than BWA-MEM.~~ **Tested 2026-11-03 and largely wrong.** Feeding the
    published BWA-aligned BAM for the same reads through `--in-bam` moves SNP F1
