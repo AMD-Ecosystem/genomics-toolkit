@@ -54,7 +54,7 @@
       "path": "/opt/minimap2/bin",
       "verify": "minimap2 --version",
       "standalone": "minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam",
-      "docs": "https://github.com/AMD-Ecosystem/minimap2/blob/rocm-enablement/BUILD_GUIDE.md",
+      "docs": "https://github.com/AMD-Ecosystem/minimap2/blob/amd-develop/BUILD_GUIDE.md",
       "source": {
         "build": "cmake",
         "cmake_args": [
@@ -64,10 +64,10 @@
         "arch_flag": "-DGPUARCH=",
         "dir": "minimap2",
         "repo": "minimap2",
-        "ref": "rocm-enablement",
+        "ref": "amd-develop",
         "recursive": true,
         "refs": {
-          "AMD-Ecosystem": "rocm-enablement",
+          "AMD-Ecosystem": "amd-develop",
           "AMD-AIOSS": "amd-integration-2.31"
         }
       },
@@ -133,9 +133,9 @@
         "arch_build_arg": "DV_GFX_ARCH",
         "dir": "deepvariant",
         "repo": "deepvariant",
-        "ref": "amd-integration",
+        "ref": "amd-develop",
         "refs": {
-          "AMD-Ecosystem": "amd-integration",
+          "AMD-Ecosystem": "amd-develop",
           "AMD-AIOSS": "amd-integration"
         },
         "base_component": {
@@ -226,7 +226,7 @@
   "source_defaults": {
     "root": "components/src",
     "git_base": "https://github.com/AMD-Ecosystem",
-    "git_base_note": "Override with --git-base (or ROCBIO_GIT_BASE) to build from development repos."
+    "git_base_note": "amd-develop is the mainline branch on AMD-Ecosystem; it is published once release prechecks pass, so it may not resolve yet. Until then build from the development org: ROCBIO_GIT_BASE=https://github.com/AMD-AIOSS (or --git-base), which selects the per-component AMD-AIOSS entry in `source.refs`."
   },
   "python_default": "3.12",
   "python_note": "Must match the CPython in BASE_IMAGE (ubuntu:24.04 -> 3.12). Unrelated to the pypy3.11 Clair3 installs, which is a second interpreter, not this one."
