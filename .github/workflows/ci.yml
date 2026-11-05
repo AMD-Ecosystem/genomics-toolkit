@@ -2,7 +2,8 @@ name: ci
 
 on:
   push:
-    branches: [amd-integration]
+    # amd-integration in the development org, amd-develop once published
+    branches: [amd-integration, amd-develop]
   pull_request:
   workflow_dispatch:
 
