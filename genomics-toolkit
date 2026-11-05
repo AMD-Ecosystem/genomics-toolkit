@@ -26,7 +26,7 @@
 genomics-toolkit - self-contained ROCm genomics toolkit.
 
 Everything ships in ONE container image: the accelerated components
-(minimap2, miniBWA, Clair3, DeepVariant), the CPU staging tools, Nextflow, and
+(minimap2, Clair3, DeepVariant), the CPU staging tools, Nextflow, and
 the integration pipelines. Use a component on its own:
 
     docker run --rm genomics-toolkit minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -265,7 +266,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         cmd += ["-w", str(Path(args.work_dir).resolve())]
     cmd += args.passthrough
 
-    print("genomics-toolkit:", " ".join(cmd), flush=True)
+    print("genomics-toolkit:", shlex.join(cmd), flush=True)
     if args.dry_run:
         return 0
     return subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
@@ -334,7 +335,7 @@ def cmd_germline(args: argparse.Namespace) -> int:
         cmd += ["-w", str(Path(args.work_dir).resolve())]
     cmd += args.passthrough
 
-    print("genomics-toolkit:", " ".join(cmd), flush=True)
+    print("genomics-toolkit:", shlex.join(cmd), flush=True)
     if args.dry_run:
         return 0
     rc = subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
@@ -493,7 +494,7 @@ def cmd_components(args: argparse.Namespace) -> int:
         if IN_CONTAINER:
             return subprocess.call(args.passthrough)
         cmd = _run_prefix(image, comps[names[0]]["gpu"]) + args.passthrough
-        print("genomics-toolkit:", " ".join(cmd), flush=True)
+        print("genomics-toolkit:", shlex.join(cmd), flush=True)
         return 0 if args.dry_run else subprocess.call(cmd)
 
     return 1
@@ -520,7 +521,7 @@ def cmd_image(args: argparse.Namespace) -> int:
 
     if args.action == "shell":
         cmd = _run_prefix(tag, gpu=True) + ["/bin/bash"]
-        print("genomics-toolkit:", " ".join(cmd), flush=True)
+        print("genomics-toolkit:", shlex.join(cmd), flush=True)
         return subprocess.call(cmd)
 
     build = [
@@ -559,7 +560,7 @@ def cmd_image(args: argparse.Namespace) -> int:
 
     env = os.environ.copy()
     env["DOCKER_BUILDKIT"] = "1"          # required: prunes unused component stages
-    print("genomics-toolkit:", " ".join(build), flush=True)
+    print("genomics-toolkit:", shlex.join(build), flush=True)
     return 0 if args.dry_run else subprocess.call(build, cwd=ROOT, env=env)
 
 
@@ -614,7 +615,7 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
             cmd += ["--no-cache"]
         cmd += [str(ctx)]
 
-    print(f"genomics-toolkit: building component {name}\n       " + " ".join(cmd), flush=True)
+    print(f"genomics-toolkit: building component {name}\n       " + shlex.join(cmd), flush=True)
     if getattr(args, "dry_run", False):
         return 0
     return subprocess.call(cmd, cwd=ROOT, env=env)

@@ -84,9 +84,11 @@ genomics-toolkit components sync --git-base https://github.com/<org>
 export GENOMICS_TOOLKIT_GIT_BASE=https://github.com/<org>     # or set it per shell
 ```
 
-Branch names differ between orgs, so the ref is resolved per-org from
-`components/registry.json` — you do not have to pass it. Components that live
-upstream, outside either org, pin an absolute URL instead.
+Each component pins a branch in `components/registry.json`. A mirror may name
+that branch differently; override it per component with
+`GENOMICS_TOOLKIT_REF_<COMPONENT>`, e.g. `GENOMICS_TOOLKIT_REF_MINIMAP2`.
+Components that live upstream, outside the org, pin an absolute URL and ignore
+`--git-base` entirely.
 
 If a source is access-restricted and your default `github.com` SSH key belongs
 to an account without access, point the clone at the right key:
