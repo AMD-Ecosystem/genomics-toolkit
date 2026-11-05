@@ -55,6 +55,9 @@ process MINIMAP2_ALIGN {
         fi
     fi
 
+    # pipefail reports samtools' status, which hides a signalled minimap2.
+    # Re-raise its signal exit so the GPU retry policy can see it.
+    set +e
     ${bind} minimap2 \\
         -ax ${preset} \\
         \$GPU_ARGS \\
@@ -63,6 +66,16 @@ process MINIMAP2_ALIGN {
         ${index} \\
         ${reads} \\
       | samtools view -@ 2 -b -o ${prefix}.bam -
+    # one copy: reading PIPESTATUS resets it
+    st=( "\${PIPESTATUS[@]}" )
+    mm2_st=\${st[0]}
+    sam_st=\${st[1]}
+    set -e
+    if [ "\$mm2_st" -ne 0 ] || [ "\$sam_st" -ne 0 ]; then
+        echo "minimap2 exited \$mm2_st, samtools exited \$sam_st" >&2
+        [ "\$mm2_st" -gt 128 ] && exit "\$mm2_st"
+        exit 1
+    fi
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
