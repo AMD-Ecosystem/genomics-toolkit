@@ -37,7 +37,7 @@
   ],
   "image": {
     "name": "rocm/genomics-toolkit",
-    "version": "0.1.0",
+    "version": "26.11",
     "arch_tagged": false,
     "registry_note": "Image name only. `make image` builds into your local or internal registry; this repo does not push."
   },

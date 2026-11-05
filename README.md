@@ -187,7 +187,7 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 Build the image with `make image`:
 
 ```
-rocm/genomics-toolkit:0.1.0-rocm10.0
+rocm/genomics-toolkit:26.11-rocm10.0
 ```
 
 One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
