@@ -607,17 +607,17 @@ def source_dir(reg: dict, name: str, root: str | None = None) -> Path:
 def resolve_origin(reg: dict, name: str, git_base: str | None) -> tuple[str, str]:
     """(clone url, ref) for a component.
 
-    A component may pin an absolute url (upstream projects outside either org).
-    Otherwise it sits under git_base, and the ref is resolved per-org because
-    the public and development orgs use different branch names.
+    A component may pin an absolute url (upstream projects outside the org).
+    Otherwise it sits under git_base. Mirrors of a component do not always carry
+    the same branch name, so ROCBIO_REF_<COMPONENT> overrides the ref when
+    building from somewhere other than the default org.
     """
     src = reg["components"][name]["source"]
+    ref = os.environ.get(f"ROCBIO_REF_{name.upper()}", src["ref"])
+    if src.get("url"):
+        return src["url"], ref
     base = (git_base or os.environ.get("ROCBIO_GIT_BASE")
             or reg["source_defaults"]["git_base"]).rstrip("/")
-    if src.get("url"):
-        return src["url"], src["ref"]
-    org = base.rstrip("/").split("/")[-1]
-    ref = src.get("refs", {}).get(org, src["ref"])
     return f"{base}/{src['repo']}", ref
 
 
