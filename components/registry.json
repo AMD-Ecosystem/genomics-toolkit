@@ -1,4 +1,5 @@
 {
+  "_license": "MIT License. Copyright (c) 2026 Advanced Micro Devices, Inc. All rights reserved. See LICENSE.txt.",
   "schema": 4,
   "_comment": [
     "genomics-toolkit ships as ONE self-contained container with every component installed.",
