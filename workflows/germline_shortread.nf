@@ -11,8 +11,8 @@ include { JOINT_GENOTYPE    } from '../subworkflows/local/joint_genotype'
 /*
  * Short-read germline lane: FASTQ -> minimap2 (-x sr) -> sort/markdup -> DeepVariant-ROCm
  *
- * Direct Parabricks `fq2bam + deepvariant` analogue. The sort/markdup/BQSR block
- * is CPU today - see docs/architecture.md, "the rocbam gap".
+ * The sort/markdup/BQSR block is CPU today - see docs/architecture.md,
+ * "the rocbam gap".
  */
 workflow GERMLINE_SHORTREAD {
 

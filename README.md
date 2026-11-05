@@ -1,7 +1,7 @@
 # rocbio
 
 A **self-contained container** for GPU-accelerated genomics on **AMD Instinct**
-(ROCm) — an open alternative to NVIDIA Parabricks.
+(ROCm).
 
 One image. Every component installed. Use a tool on its own, or run an
 integrated pipeline over the same binaries:
@@ -157,10 +157,9 @@ HG004,ilmn,,,/data/HG004.bam,
 Clair3 model and the DeepVariant `--model_type` automatically.
 
 Give a row either `fastq_1` or `bam`, never both. A `bam` row is taken as
-analysis-ready — it skips alignment and duplicate marking, the way `--in-bam`
-does for the incumbent — but is still sorted and indexed, because nothing
-guarantees an arbitrary input BAM is in coordinate order. Both kinds of row can
-appear in the same samplesheet.
+analysis-ready — it skips alignment and duplicate marking — but is still sorted
+and indexed, because nothing guarantees an arbitrary input BAM is in coordinate
+order. Both kinds of row can appear in the same samplesheet.
 
 ## Profiles
 
@@ -244,5 +243,5 @@ rocbio                    the toolkit CLI
 
 ## Docs
 
-- [docs/architecture.md](docs/architecture.md) — design decisions, Parabricks gap analysis, what to build next
+- [docs/architecture.md](docs/architecture.md) — design decisions, stage coverage, what to build next
 - [docs/gpu-scheduling.md](docs/gpu-scheduling.md) — why `accelerator` is not enough, and how `rocm-exec` works

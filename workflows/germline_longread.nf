@@ -10,8 +10,8 @@ include { BENCHMARK_VCF     } from '../subworkflows/local/benchmark_vcf'
 /*
  * Long-read germline lane:  FASTQ -> minimap2-GPU -> BAM -> Clair3-ROCm -> VCF
  *
- * This is the lane with no Parabricks equivalent (Parabricks ships DeepVariant
- * only), so it is where ROCm can lead rather than catch up.
+ * Clair3 has no GPU-accelerated counterpart elsewhere, so this is the lane where
+ * ROCm can lead rather than catch up.
  */
 workflow GERMLINE_LONGREAD {
 

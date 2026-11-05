@@ -15,9 +15,9 @@ include { SAMTOOLS_INDEX   } from '../../modules/local/samtools/main'
  * long reads.
  *
  * Pre-aligned BAMs join after alignment and skip duplicate marking: `bam` in the
- * samplesheet means analysis-ready, as `--in-bam` does for the incumbent. They
- * are still sorted, because nothing guarantees an arbitrary input BAM is in
- * coordinate order and indexing would then fail.
+ * samplesheet means analysis-ready. They are still sorted, because nothing
+ * guarantees an arbitrary input BAM is in coordinate order and indexing would
+ * then fail.
  */
 workflow ALIGN_AND_PREP {
     take:

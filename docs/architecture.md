@@ -2,27 +2,23 @@
 
 ## Position
 
-Parabricks is a single closed binary (`pbrun`) wrapping ~60 GPU tools, shipped as
-one NGC container with a licence check. Its strength is that `pbrun fq2bam` is
-one command. Its weaknesses are that you cannot see inside it, cannot replace a
-stage, and cannot run it on anything but NVIDIA.
+`rocbio` packages GPU-accelerated secondary analysis as one self-contained image
+whose parts stay ordinary, inspectable tools rather than being sealed inside a
+single binary:
 
-`rocbio` is deliberately the inverse:
+| | rocbio |
+|---|---|
+| Packaging | one self-contained image |
+| Tools inside it | callable directly; plain binaries on PATH |
+| Component provenance | built from a pinned source checkout per component |
+| Orchestration | Nextflow (resume, provenance, K8s/SLURM/cloud) |
+| Extension point | add a module + 3 lines in a subworkflow |
+| Accuracy claim | hap.py vs GIAB, enforced by a gate that fails the run |
 
-| | Parabricks | rocbio |
-|---|---|---|
-| Packaging | one monolithic image | one self-contained image |
-| Tools inside it | callable only via `pbrun <tool>` | callable directly; plain binaries on PATH |
-| Component provenance | opaque | each `COPY --from` its own repo's released image |
-| Orchestration | internal, opaque | Nextflow (resume, provenance, K8s/SLURM/cloud) |
-| Extension point | none | add a module + 3 lines in a subworkflow |
-| Accuracy claim | "concordant with GATK" | hap.py vs GIAB, run in CI, published |
+One artefact to pull, without lock-in: every component is a normal binary you can
+run, swap, or debug on its own.
 
-Same packaging convenience as Parabricks — one thing to pull — without the lock-in:
-every component is a normal binary you can run, swap, or debug on its own, and
-its provenance is a one-line reference to the image its own repo published.
-
-The cost of this choice is that there is no fused `fq2bam` kernel, so the
+The cost of this choice is that there is no fused alignment-to-BAM kernel, so the
 short-read lane has a CPU-bound middle. That is a known, bounded gap (below), not
 an accident of the design.
 
@@ -66,7 +62,7 @@ Users keep nf-core compatibility and can bypass the wrapper entirely.
 *Alternatives considered.* Snakemake: better Python ergonomics, weaker
 multi-executor and container story, no `accelerator` abstraction. WDL/Cromwell:
 best portability but no usable GPU resource model and painful local iteration. A
-Parabricks-style monolith: fastest to demo, impossible to maintain across five
+single monolithic binary: fastest to demo, impossible to maintain across five
 upstream repos moving independently.
 
 **2. GPU request, access and binding are three different problems.**
@@ -104,29 +100,30 @@ answer is to make sort GPU-resident, not to hide it inside the aligner.
 `hap.py` + `rtg-tools` run on CPU in their own image with no ROCm dependency.
 Concordance numbers produced by vendor-accelerated tooling are not credible.
 
-## The gap analysis
+## Stage coverage
 
-Parabricks coverage vs what exists today:
+What a complete germline secondary-analysis toolkit covers, against what exists
+today:
 
-| Parabricks stage | rocbio status |
+| Stage | rocbio status |
 |---|---|
-| `minimap2` long-read align | ✅ GPU (HIP chain + align) |
-| `deepvariant` | ✅ ROCm (`Dockerfile.rocm`, TF-ROCm) |
-| — *(no Parabricks equivalent)* | ✅ Clair3-ROCm, PyTorch — the lane where ROCm leads |
-| `deeptrio`, `deepsomatic`, pangenome-aware DV | ⚠️ images exist upstream, not yet wired into a lane |
-| `fq2bam` short-read align | ⚠️ minimap2 `-x sr`; miniBWA excluded until stable |
-| `fq2bam` sort + markdup + BQSR | ❌ **the rocbam gap** — CPU samtools today |
-| `haplotypecaller`, `mutect2` | ❌ no GATK-replacement caller |
-| `bammetrics`, `collectmultiplemetrics` | ❌ partial (samtools stats/flagstat only) |
-| `genotypegvcf` joint calling | ❌ |
-| `rna_fq2bam` (STAR) | ❌ |
+| long-read alignment (minimap2) | ✅ GPU (HIP chain + align) |
+| short-read small-variant calling (DeepVariant) | ✅ ROCm (`Dockerfile.rocm`, TF-ROCm) |
+| long-read small-variant calling (Clair3) | ✅ ROCm, PyTorch — the lane where ROCm leads |
+| joint genotyping | ✅ GLnexus, short-read lane |
+| trio / somatic / pangenome-aware DeepVariant | ⚠️ images exist upstream, not yet wired into a lane |
+| short-read alignment | ⚠️ minimap2 `-x sr`; miniBWA excluded until stable |
+| BAM metrics | ⚠️ partial (samtools stats/flagstat/coverage) |
+| sort + markdup + BQSR | ❌ **the rocbam gap** — CPU samtools today |
+| GATK-style callers (HaplotypeCaller, Mutect2) | ❌ |
+| RNA alignment (STAR) | ❌ |
 
 ### The rocbam gap
 
-`fq2bam` fuses BWA-MEM, coordinate sort, mark-duplicates and BQSR into one GPU
-kernel chain, and that fusion is most of Parabricks' value on Illumina WGS. Until
-an equivalent exists, the short-read lane will be bounded by `samtools sort`
-regardless of aligner speed.
+Fusing short-read alignment, coordinate sort, mark-duplicates and BQSR into one
+GPU kernel chain is where most of the achievable speedup on Illumina WGS lives.
+Until an equivalent exists, the short-read lane will be bounded by
+`samtools sort` regardless of aligner speed.
 
 Scope of the missing piece — a HIP library (`rocbam`) providing:
 

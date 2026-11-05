@@ -249,7 +249,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 # ------------------------------------------------------------- tool-style entry
-# The incumbent's vocabulary (--ref/--in-fq/--in-bam/--out-bam/--out-variants)
+# The familiar flag vocabulary (--ref/--in-fq/--in-bam/--out-bam/--out-variants)
 # for the common single-sample case. It is a convenience over the samplesheet,
 # not a gatekeeper: the components stay directly invokable, and anything
 # involving more than one sample still goes through germline-lr/-sr.
@@ -736,7 +736,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--dry-run", action="store_true", help="print the nextflow command only")
         sp.set_defaults(func=cmd_run)
 
-    g = sub.add_parser("germline", help="one sample, incumbent flag vocabulary "
+    g = sub.add_parser("germline", help="one sample, familiar flag vocabulary "
                                        "(--ref/--in-fq/--in-bam/--out-bam/--out-variants)")
     g.add_argument("--ref", required=True, help="reference FASTA")
     g.add_argument("--in-fq", dest="in_fq", nargs="+", metavar="FQ",
