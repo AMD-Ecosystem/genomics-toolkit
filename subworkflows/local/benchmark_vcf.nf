@@ -18,7 +18,7 @@ workflow BENCHMARK_VCF {
             .fromPath(params.truth_vcf, checkIfExists: true)
             .map { v ->
                 def tbi = file("${v}.tbi")
-                if (!tbi.exists()) error "rocbio: truth VCF index not found: ${tbi}"
+                if (!tbi.exists()) error "genomics-toolkit: truth VCF index not found: ${tbi}"
                 [ v, tbi, file(params.truth_bed, checkIfExists: true) ]
             }
             .first()
@@ -36,10 +36,10 @@ workflow BENCHMARK_VCF {
             if (problems) {
                 // the gate is the point: a regression must stop the run, not
                 // leave a passing exit code with a bad number in the log
-                error "rocbio: accuracy gate failed for ${meta.id} (${Happy.describe(f1)})\n" +
+                error "genomics-toolkit: accuracy gate failed for ${meta.id} (${Happy.describe(f1)})\n" +
                       problems.collect { "  - ${it}" }.join('\n')
             }
-            log.info "rocbio: hap.py ${meta.id} ${Happy.describe(f1)}" +
+            log.info "genomics-toolkit: hap.py ${meta.id} ${Happy.describe(f1)}" +
                      (minSnp == null && minIndel == null ? ' (no threshold set)' : ' [gate passed]')
         }
     }

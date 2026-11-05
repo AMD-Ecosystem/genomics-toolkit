@@ -1,4 +1,4 @@
-include { ROCM_PREFLIGHT    } from '../modules/local/rocm/preflight/main'
+include { ROCM_PREFLIGHT    } from '../modules/local/gpu/preflight/main'
 include { CLAIR3_CALL       } from '../modules/local/clair3/call/main'
 include { SAMTOOLS_STATS    } from '../modules/local/samtools/main'
 include { COLLATE_VERSIONS  } from '../modules/local/utils/collate_versions/main'
@@ -18,7 +18,7 @@ workflow GERMLINE_LONGREAD {
     main:
     ch_versions = Channel.empty()
 
-    if (!Rocbio.flag(params.skip_preflight)) {
+    if (!GenomicsToolkit.flag(params.skip_preflight)) {
         ROCM_PREFLIGHT(Channel.of('minimap2', 'clair3'))
         ch_versions = ch_versions.mix(ROCM_PREFLIGHT.out.versions)
     }
@@ -28,8 +28,8 @@ workflow GERMLINE_LONGREAD {
 
     // Clair3's gVCF output is not wired up, so joint calling would silently
     // produce nothing here rather than a cohort VCF.
-    if (Rocbio.flag(params.joint)) {
-        log.warn "rocbio: --joint is short-read only for now; the long-read lane does not emit gVCFs"
+    if (GenomicsToolkit.flag(params.joint)) {
+        log.warn "genomics-toolkit: --joint is short-read only for now; the long-read lane does not emit gVCFs"
     }
 
     // The ONT default targets R10.4.1/SUP. On older data Clair3 still runs and
@@ -41,14 +41,14 @@ workflow GERMLINE_LONGREAD {
             .filter { it == 'ont' }
             .first()
             .subscribe { p ->
-                log.warn "rocbio: Clair3 model '${Rocm.clair3Model(params, 'ont')}' " +
+                log.warn "genomics-toolkit: Clair3 model '${Gpu.clair3Model(params, 'ont')}' " +
                          "(assumes R10.4.1 + SUP). The model name encodes chemistry AND " +
                          "basecaller, e.g. r941_prom_hac_g360+g422 is R9.4.1 + Guppy 3.6.0 hac. " +
                          "Mismatched data still calls, just worse -- set --clair3_model to match."
             }
     }
 
-    def preset = Rocm.mm2Preset(params.platform)
+    def preset = Gpu.mm2Preset(params.platform)
 
     PREPARE_REFERENCE(preset)
     ch_versions = ch_versions.mix(PREPARE_REFERENCE.out.versions)
@@ -64,7 +64,7 @@ workflow GERMLINE_LONGREAD {
     )
     ch_versions = ch_versions.mix(ALIGN_AND_PREP.out.versions)
 
-    if (!Rocbio.flag(params.skip_qc)) {
+    if (!GenomicsToolkit.flag(params.skip_qc)) {
         SAMTOOLS_STATS(ALIGN_AND_PREP.out.bam_bai, PREPARE_REFERENCE.out.fasta_fai)
         ch_versions = ch_versions.mix(SAMTOOLS_STATS.out.versions)
     }

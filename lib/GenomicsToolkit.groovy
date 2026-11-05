@@ -1,6 +1,6 @@
 /** Pipeline registry + CLI-level validation, kept out of main.nf so the
  *  entrypoint script stays within Nextflow's strict script syntax. */
-class Rocbio {
+class GenomicsToolkit {
 
     static final Map<String, String> PIPELINES = [
         germline_lr: 'Long read (ONT/HiFi): minimap2-GPU -> Clair3-ROCm',
@@ -23,13 +23,13 @@ class Rocbio {
         def s = value.toString().trim().toLowerCase()
         if( s in ['false', 'no', 'off', '0', ''] ) return false
         if( s in ['true', 'yes', 'on', '1'] ) return true
-        throw new IllegalArgumentException("rocbio: cannot interpret '${value}' as true/false")
+        throw new IllegalArgumentException("genomics-toolkit: cannot interpret '${value}' as true/false")
     }
 
     static String help(params, String version) {
         def rows = PIPELINES.collect { k, v -> "      ${k.padRight(14)} ${v}" }.join('\n')
         return """
-    rocbio ${version}
+    genomics-toolkit ${version}
 
     Usage:
       nextflow run . -profile <engine>,<executor> --pipeline <name> --input <csv> --fasta <ref.fa>

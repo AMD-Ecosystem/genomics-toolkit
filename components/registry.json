@@ -1,10 +1,10 @@
 {
   "schema": 4,
   "_comment": [
-    "rocbio ships as ONE self-contained container with every component installed.",
+    "genomics-toolkit ships as ONE self-contained container with every component installed.",
     "",
-    "  docker run rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam   # individual",
-    "  docker run rocbio rocbio germline-lr --input samples.csv ...          # integrated",
+    "  docker run genomics-toolkit minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam   # individual",
+    "  docker run genomics-toolkit genomics-toolkit germline-lr --input samples.csv ...          # integrated",
     "",
     "Component SOURCE is not vendored here. It is cloned on demand into",
     "components/src (gitignored) from `source.url`, or from `source_defaults.git_base`",
@@ -35,7 +35,7 @@
     "gfx950"
   ],
   "image": {
-    "name": "rocm/rocbio",
+    "name": "rocm/genomics-toolkit",
     "version": "0.1.0",
     "arch_tagged": false,
     "registry_note": "Image name only. `make image` builds into your local or internal registry; this repo does not push."
@@ -158,7 +158,7 @@
       "verify": "samtools --version | head -1",
       "standalone": "samtools sort -@8 -o sorted.bam in.bam",
       "docs": "http://www.htslib.org/doc/samtools.html",
-      "note": "CPU-bound today; these are the fq2bam stages awaiting a GPU implementation. See docs/architecture.md, 'the rocbam gap'.",
+      "note": "CPU-bound today; these are the alignment-to-BAM stages awaiting a GPU implementation. See docs/architecture.md, 'the alignment-to-BAM gap'.",
       "source": {
         "build": "apt",
         "packages": [
@@ -218,7 +218,7 @@
   "source_defaults": {
     "root": "components/src",
     "git_base": "https://github.com/AMD-Ecosystem",
-    "git_base_note": "`amd-develop` is the mainline branch and is published once release prechecks pass, so it may not resolve yet. To build from a mirror, set ROCBIO_GIT_BASE (or --git-base) for the org, and ROCBIO_REF_<COMPONENT> for any component whose branch is named differently there."
+    "git_base_note": "`amd-develop` is the mainline branch and is published once release prechecks pass, so it may not resolve yet. To build from a mirror, set GENOMICS_TOOLKIT_GIT_BASE (or --git-base) for the org, and GENOMICS_TOOLKIT_REF_<COMPONENT> for any component whose branch is named differently there."
   },
   "python_default": "3.12",
   "python_note": "Must match the CPython in BASE_IMAGE (ubuntu:24.04 -> 3.12). Unrelated to the pypy3.11 Clair3 installs, which is a second interpreter, not this one."

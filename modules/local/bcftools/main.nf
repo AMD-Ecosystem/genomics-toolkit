@@ -1,7 +1,7 @@
 /*
  * BCF -> bgzipped, indexed VCF.
  *
- * Separate from the GLnexus process because it runs in the rocbio image, which
+ * Separate from the GLnexus process because it runs in the genomics-toolkit image, which
  * has bcftools; the GLnexus image is not guaranteed to.
  */
 process BCFTOOLS_VIEW {

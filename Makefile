@@ -17,7 +17,7 @@ export PATH := $(JDK_HOME)/bin:$(TOOLS)/bin:$(PATH)
 
 .PHONY: help
 help: ## show this help
-	@awk 'BEGIN{FS=":.*##"; printf "\nrocbio targets\n\n"} \
+	@awk 'BEGIN{FS=":.*##"; printf "\ngenomics-toolkit targets\n\n"} \
 	     /^[a-zA-Z0-9_.-]+:.*##/ {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo ""
 
@@ -53,8 +53,8 @@ tests/data/ref.fa:
 .PHONY: lint
 lint: tools ## parse-check every Nextflow script, helper and the registry
 	@python3 -c "import json;json.load(open('components/registry.json'));print('registry ok')"
-	@bash -n bin/rocm-exec bin/rocm-preflight && echo "bash helpers ok"
-	@python3 -m py_compile rocbio tests/gen_testdata.py && echo "python ok"
+	@bash -n bin/gpu-exec bin/gpu-preflight && echo "bash helpers ok"
+	@python3 -m py_compile genomics-toolkit tests/gen_testdata.py && echo "python ok"
 	@$(NEXTFLOW) -quiet run . --help -profile test >/dev/null && echo "nextflow config ok"
 
 .PHONY: stub
@@ -71,30 +71,30 @@ benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="il
 
 .PHONY: doctor
 doctor: ## report local ROCm / container / Nextflow readiness
-	@./rocbio doctor
+	@./genomics-toolkit doctor
 
 # ------------------------------------------------------------------- the image
 .PHONY: sources
 sources: ## fetch component source. SRC=<dir> GIT_BASE=<org-url> SSH_KEY=<key>
-	@./rocbio components sync $(if $(SRC),--src $(SRC),) \
+	@./genomics-toolkit components sync $(if $(SRC),--src $(SRC),) \
 		$(if $(GIT_BASE),--git-base $(GIT_BASE),) \
 		$(if $(SSH_KEY),--ssh-key $(SSH_KEY),)
 
 .PHONY: image
 image: ## build the full self-contained image (needs the component images)
-	./rocbio image build --target full --arch $(ARCH)
+	./genomics-toolkit image build --target full --arch $(ARCH)
 
 .PHONY: image-integration
 image-integration: ## build only the integration layer (no component images needed)
-	./rocbio image build --target integration --arch $(ARCH) $(if $(BASE),--base $(BASE),)
+	./genomics-toolkit image build --target integration --arch $(ARCH) $(if $(BASE),--base $(BASE),)
 
 .PHONY: image-shell
 image-shell: ## interactive shell in the image, with GPUs passed through
-	@./rocbio image shell --arch $(ARCH)
+	@./genomics-toolkit image shell --arch $(ARCH)
 
 .PHONY: components-list
 components-list: ## show the components installed in the image
-	@./rocbio components list --arch $(ARCH)
+	@./genomics-toolkit components list --arch $(ARCH)
 
 # ---------------------------------------------------------------------- misc
 .PHONY: clean

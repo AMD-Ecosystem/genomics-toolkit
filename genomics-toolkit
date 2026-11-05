@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-rocbio - self-contained ROCm genomics toolkit.
+genomics-toolkit - self-contained ROCm genomics toolkit.
 
 Everything ships in ONE container image: the accelerated components
 (minimap2, miniBWA, Clair3, DeepVariant), the CPU staging tools, Nextflow, and
 the integration pipelines. Use a component on its own:
 
-    docker run --rm rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
-    rocbio components run clair3 -- run_clair3.sh --bam_fn=in.bam ...
+    docker run --rm genomics-toolkit minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
+    genomics-toolkit components run clair3 -- run_clair3.sh --bam_fn=in.bam ...
 
 ...or run an integrated pipeline over the same binaries:
 
-    rocbio doctor
-    rocbio germline-lr --input samples.csv --fasta GRCh38.fa
+    genomics-toolkit doctor
+    genomics-toolkit germline-lr --input samples.csv --fasta GRCh38.fa
 
 Inside the image everything is already on PATH, so pipelines default to
 `-profile native,local` and no nested containers are involved.
@@ -102,11 +102,11 @@ def registry() -> dict:
     return json.loads(REGISTRY.read_text())
 
 
-IN_CONTAINER = os.environ.get("ROCBIO_IN_CONTAINER") == "1"
+IN_CONTAINER = os.environ.get("GENOMICS_TOOLKIT_IN_CONTAINER") == "1"
 
 
 def unified_image(reg: dict, rocm: str | None = None, mirror: str | None = None) -> str:
-    """The one self-contained rocbio image.
+    """The one self-contained genomics-toolkit image.
 
     Not arch-tagged (one image covers every gfx target), but the tag carries the
     ROCm version because the build is parameterised by it. 10.0 is the version
@@ -133,7 +133,7 @@ def nextflow_bin() -> str:
         return str(local)
     found = shutil.which("nextflow")
     if not found:
-        sys.exit("rocbio: nextflow not found. Run `make tools` to install it locally.")
+        sys.exit("genomics-toolkit: nextflow not found. Run `make tools` to install it locally.")
     return found
 
 
@@ -166,7 +166,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ]
 
     width = max(len(c[0]) for c in checks)
-    print(f"\nrocbio doctor  (supported: {', '.join(reg['supported_archs'])}; "
+    print(f"\ngenomics-toolkit doctor  (supported: {', '.join(reg['supported_archs'])}; "
           f"ROCm comes from the CI stream, default {reg['rocm_default']})\n")
     for name, value, ok in checks:
         print(f"  [{'ok' if ok else '--'}] {name.ljust(width)}  {value}")
@@ -197,7 +197,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     arch = args.gfx_arch or (archs[0] if len(archs) == 1 else None)
     if len(archs) > 1 and not args.gfx_arch:
-        sys.exit(f"rocbio: host has mixed GPU archs {archs}; pass --gfx-arch explicitly")
+        sys.exit(f"genomics-toolkit: host has mixed GPU archs {archs}; pass --gfx-arch explicitly")
 
     maxforks = args.gpu_maxforks or max(1, len(gpus) // max(1, args.gpus_per_task))
 
@@ -242,7 +242,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         cmd += ["-w", str(Path(args.work_dir).resolve())]
     cmd += args.passthrough
 
-    print("rocbio:", " ".join(cmd), flush=True)
+    print("genomics-toolkit:", " ".join(cmd), flush=True)
     if args.dry_run:
         return 0
     return subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
@@ -258,11 +258,11 @@ PLATFORM_PIPELINE = {"ont": "germline_lr", "hifi": "germline_lr", "ilmn": "germl
 
 def cmd_germline(args: argparse.Namespace) -> int:
     if bool(args.in_fq) == bool(args.in_bam):
-        sys.exit("rocbio: give exactly one of --in-fq or --in-bam")
+        sys.exit("genomics-toolkit: give exactly one of --in-fq or --in-bam")
     if args.in_fq and len(args.in_fq) > 2:
-        sys.exit("rocbio: --in-fq takes one file (single-end) or two (paired)")
+        sys.exit("genomics-toolkit: --in-fq takes one file (single-end) or two (paired)")
     if args.in_fq and len(args.in_fq) == 2 and args.platform != "ilmn":
-        sys.exit(f"rocbio: paired --in-fq is only valid for --platform ilmn, not '{args.platform}'")
+        sys.exit(f"genomics-toolkit: paired --in-fq is only valid for --platform ilmn, not '{args.platform}'")
 
     outdir = Path(args.outdir).resolve()
     tracedir = outdir / "pipeline_info"
@@ -276,7 +276,7 @@ def cmd_germline(args: argparse.Namespace) -> int:
         fq = [str(Path(f).resolve()) for f in args.in_fq]
         row = f"{sample},{args.platform},{fq[0]},{fq[1] if len(fq) > 1 else ''},,"
     sheet.write_text("sample,platform,fastq_1,fastq_2,bam,bed\n" + row + "\n")
-    print(f"rocbio: generated {sheet}", flush=True)
+    print(f"genomics-toolkit: generated {sheet}", flush=True)
 
     gpus = detect_gpus()
     arch = args.gfx_arch or (sorted({g['arch'] for g in gpus})[:1] or [None])[0]
@@ -311,7 +311,7 @@ def cmd_germline(args: argparse.Namespace) -> int:
         cmd += ["-w", str(Path(args.work_dir).resolve())]
     cmd += args.passthrough
 
-    print("rocbio:", " ".join(cmd), flush=True)
+    print("genomics-toolkit:", " ".join(cmd), flush=True)
     if args.dry_run:
         return 0
     rc = subprocess.call(cmd, cwd=ROOT, env=nextflow_env())
@@ -332,7 +332,7 @@ def _place_outputs(outdir: Path, sample: str, args: argparse.Namespace) -> int:
             bai = srcs[0].with_suffix(srcs[0].suffix + ".bai")
             if bai.exists():
                 shutil.copy2(bai, dest.with_suffix(dest.suffix + ".bai"))
-            print(f"rocbio: {dest}")
+            print(f"genomics-toolkit: {dest}")
         else:
             missing.append(f"--out-bam: no {sample}*.bam under {outdir / 'alignment'}")
 
@@ -348,13 +348,13 @@ def _place_outputs(outdir: Path, sample: str, args: argparse.Namespace) -> int:
             tbi = pick.with_suffix(pick.suffix + ".tbi")
             if tbi.exists():
                 shutil.copy2(tbi, dest.with_suffix(dest.suffix + ".tbi"))
-            print(f"rocbio: {dest}")
+            print(f"genomics-toolkit: {dest}")
         else:
             missing.append(f"--out-variants: no VCF under {vdir}")
 
     if missing:
         for m in missing:
-            print(f"rocbio: {m}", file=sys.stderr)
+            print(f"genomics-toolkit: {m}", file=sys.stderr)
         return 1
     return 0
 
@@ -371,10 +371,10 @@ def cmd_components(args: argparse.Namespace) -> int:
     names = args.names or list(comps)
     unknown = set(names) - set(comps)
     if unknown:
-        sys.exit(f"rocbio: unknown component(s): {', '.join(sorted(unknown))}")
+        sys.exit(f"genomics-toolkit: unknown component(s): {', '.join(sorted(unknown))}")
 
     if args.action == "sync":
-        return ensure_sources(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"),
+        return ensure_sources(reg, args.ssh_key or os.environ.get("GENOMICS_TOOLKIT_SSH_KEY"),
                               args.src_root, args.git_base)
 
     if args.action == "list":
@@ -389,8 +389,8 @@ def cmd_components(args: argparse.Namespace) -> int:
                 print(f"  {'':<13} {'':<4} source: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path} @ {rev}")
             else:
                 print(f"  {'':<13} {'':<4} source: {c.get('source', {}).get('build', 'n/a')}")
-        print("\n  Use one directly:  rocbio components run <name> -- <args>")
-        print("  Details:           rocbio components info <name>\n")
+        print("\n  Use one directly:  genomics-toolkit components run <name> -- <args>")
+        print("  Details:           genomics-toolkit components info <name>\n")
         return 0
 
     if args.action == "info":
@@ -441,36 +441,36 @@ def cmd_components(args: argparse.Namespace) -> int:
             print(f"  [{'ok' if rc == 0 else 'FAIL'}] {n:<13} {check}")
             rc_all |= rc
         if rc_all:
-            print("rocbio: one or more components are not callable in this image", file=sys.stderr)
+            print("genomics-toolkit: one or more components are not callable in this image", file=sys.stderr)
         return 1 if rc_all else 0
 
     if args.action == "build":
-        ensure_sources(reg, args.ssh_key or os.environ.get("ROCBIO_SSH_KEY"),
+        ensure_sources(reg, args.ssh_key or os.environ.get("GENOMICS_TOOLKIT_SSH_KEY"),
                        args.src_root, args.git_base)
         buildable = [n for n in names
                      if comps[n].get("source", {}).get("build") in ("dockerfile", "cmake")]
         if not buildable:
-            sys.exit(f"rocbio: none of {names} are separately buildable")
+            sys.exit(f"genomics-toolkit: none of {names} are separately buildable")
         for n in buildable:
             rc = build_component(n, comps[n], arch, args, reg)
             if rc:
                 return rc
-            print(f"rocbio: built {component_tag(n, arch)}", flush=True)
+            print(f"genomics-toolkit: built {component_tag(n, arch)}", flush=True)
         return 0
 
     if args.action == "pull":
-        print(f"rocbio: pulling {image}", flush=True)
+        print(f"genomics-toolkit: pulling {image}", flush=True)
         return 0 if args.dry_run else subprocess.call(["docker", "pull", image])
 
     if args.action == "run":
         if len(names) != 1:
-            sys.exit("rocbio: `components run` takes exactly one component name")
+            sys.exit("genomics-toolkit: `components run` takes exactly one component name")
         if not args.passthrough:
-            sys.exit("rocbio: nothing to run - pass the command after `--`")
+            sys.exit("genomics-toolkit: nothing to run - pass the command after `--`")
         if IN_CONTAINER:
             return subprocess.call(args.passthrough)
         cmd = _run_prefix(image, comps[names[0]]["gpu"]) + args.passthrough
-        print("rocbio:", " ".join(cmd), flush=True)
+        print("genomics-toolkit:", " ".join(cmd), flush=True)
         return 0 if args.dry_run else subprocess.call(cmd)
 
     return 1
@@ -491,13 +491,13 @@ def cmd_image(args: argparse.Namespace) -> int:
         # on the slowest component. Publishing them would fragment the promise
         # that one image contains everything.
         if args.target != "full":
-            sys.exit(f"rocbio: refusing to publish the '{args.target}' target; "
+            sys.exit(f"genomics-toolkit: refusing to publish the '{args.target}' target; "
                      "only the complete image is published")
         return subprocess.call(["docker", "push", tag])
 
     if args.action == "shell":
         cmd = _run_prefix(tag, gpu=True) + ["/bin/bash"]
-        print("rocbio:", " ".join(cmd), flush=True)
+        print("genomics-toolkit:", " ".join(cmd), flush=True)
         return subprocess.call(cmd)
 
     build = [
@@ -514,7 +514,7 @@ def cmd_image(args: argparse.Namespace) -> int:
         build += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
 
     if args.target in ("lr", "full"):
-        if not args.dry_run and ensure_sources(reg, os.environ.get("ROCBIO_SSH_KEY"),
+        if not args.dry_run and ensure_sources(reg, os.environ.get("GENOMICS_TOOLKIT_SSH_KEY"),
                                                args.src_root, args.git_base) != 0:
             return 1
         # the long-read lane does not need DeepVariant, which is a multi-hour
@@ -536,19 +536,19 @@ def cmd_image(args: argparse.Namespace) -> int:
 
     env = os.environ.copy()
     env["DOCKER_BUILDKIT"] = "1"          # required: prunes unused component stages
-    print("rocbio:", " ".join(build), flush=True)
+    print("genomics-toolkit:", " ".join(build), flush=True)
     return 0 if args.dry_run else subprocess.call(build, cwd=ROOT, env=env)
 
 
 def component_tag(name: str, arch: str) -> str:
-    return f"rocbio-component/{name}:{tag_safe(arch)}"
+    return f"genomics-toolkit-component/{name}:{tag_safe(arch)}"
 
 
 def python_version(reg: dict, args=None) -> str:
     """CPython series the venv is built for. Must match BASE_IMAGE's interpreter;
     unrelated to the pypy Clair3 installs alongside it."""
     return (getattr(args, "python", None)
-            or os.environ.get("ROCBIO_PYTHON")
+            or os.environ.get("GENOMICS_TOOLKIT_PYTHON")
             or reg.get("python_default", "3.12"))
 
 
@@ -574,7 +574,7 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
     else:
         dockerfile = ctx / src["dockerfile"]
         if not dockerfile.is_file():
-            print(f"rocbio: {dockerfile} missing - run `rocbio components sync` to fetch the source",
+            print(f"genomics-toolkit: {dockerfile} missing - run `genomics-toolkit components sync` to fetch the source",
                   file=sys.stderr)
             return 1
         cmd = ["docker", "build", "-f", str(dockerfile), "-t", component_tag(name, arch)]
@@ -591,7 +591,7 @@ def build_component(name: str, spec: dict, arch: str, args, reg: dict) -> int:
             cmd += ["--no-cache"]
         cmd += [str(ctx)]
 
-    print(f"rocbio: building component {name}\n       " + " ".join(cmd), flush=True)
+    print(f"genomics-toolkit: building component {name}\n       " + " ".join(cmd), flush=True)
     if getattr(args, "dry_run", False):
         return 0
     return subprocess.call(cmd, cwd=ROOT, env=env)
@@ -609,14 +609,14 @@ def resolve_origin(reg: dict, name: str, git_base: str | None) -> tuple[str, str
 
     A component may pin an absolute url (upstream projects outside the org).
     Otherwise it sits under git_base. Mirrors of a component do not always carry
-    the same branch name, so ROCBIO_REF_<COMPONENT> overrides the ref when
+    the same branch name, so GENOMICS_TOOLKIT_REF_<COMPONENT> overrides the ref when
     building from somewhere other than the default org.
     """
     src = reg["components"][name]["source"]
-    ref = os.environ.get(f"ROCBIO_REF_{name.upper()}", src["ref"])
+    ref = os.environ.get(f"GENOMICS_TOOLKIT_REF_{name.upper()}", src["ref"])
     if src.get("url"):
         return src["url"], ref
-    base = (git_base or os.environ.get("ROCBIO_GIT_BASE")
+    base = (git_base or os.environ.get("GENOMICS_TOOLKIT_GIT_BASE")
             or reg["source_defaults"]["git_base"]).rstrip("/")
     return f"{base}/{src['repo']}", ref
 
@@ -643,17 +643,17 @@ def ensure_sources(reg: dict, ssh_key: str | None = None,
             continue
         dest = source_dir(reg, name, root)
         if dest.is_dir() and any(dest.iterdir()):
-            print(f"rocbio: {name:12} using existing {dest}")
+            print(f"genomics-toolkit: {name:12} using existing {dest}")
             continue
         url, ref = resolve_origin(reg, name, git_base)
         cmd = ["git", "clone", "--branch", ref, "--depth", "1"]
         if src.get("recursive"):
             cmd += ["--recurse-submodules", "--shallow-submodules"]
         cmd += [f"{url}.git", str(dest)]
-        print(f"rocbio: {name:12} cloning {url} @ {ref}", flush=True)
+        print(f"genomics-toolkit: {name:12} cloning {url} @ {ref}", flush=True)
         rc = subprocess.call(cmd, cwd=ROOT, env=env)
         if rc != 0:
-            print(f"rocbio: failed to obtain source for '{name}'. Either place it at "
+            print(f"genomics-toolkit: failed to obtain source for '{name}'. Either place it at "
                   f"{dest} or set --git-base to a reachable org.", file=sys.stderr)
             return rc
     return 0
@@ -691,7 +691,7 @@ def _device_gids() -> list[int]:
 
 
 def _run_prefix(image: str, gpu: bool) -> list[str]:
-    """docker run flags mirroring conf/rocm.config, for direct image use."""
+    """docker run flags mirroring conf/gpu.config, for direct image use."""
     cwd = Path.cwd().resolve()
     cmd = ["docker", "run", "--rm", "-it", "-v", f"{cwd}:{cwd}", "-w", str(cwd)]
     if gpu:
@@ -704,7 +704,7 @@ def _run_prefix(image: str, gpu: bool) -> list[str]:
 
 # ------------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="rocbio", description=__doc__,
+    p = argparse.ArgumentParser(prog="genomics-toolkit", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -770,11 +770,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--remote", action="store_true",
                    help="deprecated; sources are plain directories, update them in place")
     c.add_argument("--ssh-key", dest="ssh_key",
-                   help="SSH key for access-restricted sources (env: ROCBIO_SSH_KEY)")
+                   help="SSH key for access-restricted sources (env: GENOMICS_TOOLKIT_SSH_KEY)")
     c.add_argument("--src", dest="src_root",
                    help="directory holding component sources (default: components/src)")
     c.add_argument("--git-base", dest="git_base",
-                   help="org URL to clone missing sources from (env: ROCBIO_GIT_BASE)")
+                   help="org URL to clone missing sources from (env: GENOMICS_TOOLKIT_GIT_BASE)")
     c.add_argument("--builder", help="override BUILDER_IMAGE for compiled components")
     c.add_argument("--python", help="CPython series for the venv (default: registry python_default)")
     c.add_argument("--no-cache", action="store_true")
@@ -793,7 +793,7 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--src", dest="src_root",
                    help="directory holding component sources (default: components/src)")
     i.add_argument("--git-base", dest="git_base",
-                   help="org URL to clone missing sources from (env: ROCBIO_GIT_BASE)")
+                   help="org URL to clone missing sources from (env: GENOMICS_TOOLKIT_GIT_BASE)")
     i.add_argument("--mirror")
     i.add_argument("--no-cache", action="store_true")
     i.add_argument("--skip-components", action="store_true",

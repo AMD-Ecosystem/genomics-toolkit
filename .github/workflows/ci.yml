@@ -29,8 +29,8 @@ jobs:
       - name: Lint
         run: |
           python3 -c "import json;json.load(open('components/registry.json'))"
-          bash -n bin/rocm-exec bin/rocm-preflight
-          python3 -m py_compile rocbio tests/gen_testdata.py
+          bash -n bin/gpu-exec bin/gpu-preflight
+          python3 -m py_compile genomics-toolkit tests/gen_testdata.py
           nextflow -quiet run . --help -profile test
 
   image:
@@ -39,11 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the integration target
-        run: ./rocbio image build --target integration --base ubuntu:24.04
+        run: ./genomics-toolkit image build --target integration --base ubuntu:24.04
       - name: Components introspection works inside the image
         run: |
-          IMG=$(./rocbio image ref --target integration)
-          docker run --rm "$IMG" rocbio components list
+          IMG=$(./genomics-toolkit image ref --target integration)
+          docker run --rm "$IMG" genomics-toolkit components list
           docker run --rm "$IMG" samtools --version | head -1
           docker run --rm "$IMG" nextflow -version
 
@@ -89,9 +89,9 @@ jobs:
       - name: Toolchain
         run: make tools
       - name: Report host topology
-        run: ./rocbio doctor
+        run: ./genomics-toolkit doctor
       - name: Preflight inside a container
-        run: ./bin/rocm-preflight --strict --out preflight.json
+        run: ./bin/gpu-preflight --strict --out preflight.json
       - name: Generate synthetic test data
         run: make testdata
       - name: Long-read lane on GPU
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rocbio-gpu-run
+          name: genomics-toolkit-gpu-run
           path: |
             results-test/pipeline_info/
             preflight.json

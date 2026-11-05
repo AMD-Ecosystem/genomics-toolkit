@@ -17,10 +17,10 @@ process CLAIR3_CALL {
 
     script:
     def args     = task.ext.args ?: ''
-    def bind     = Rocm.bind(task, params)
-    def model    = Rocm.clair3Model(params, meta.platform)
+    def bind     = Gpu.bind(task, params)
+    def model    = Gpu.clair3Model(params, meta.platform)
     def platform = (meta.platform ?: params.platform).toLowerCase()
-    def gpu_flag = Rocbio.flag(params.gpu_call) ? '--use_gpu' : ''
+    def gpu_flag = GenomicsToolkit.flag(params.gpu_call) ? '--use_gpu' : ''
     def bed      = meta.bed ? "--bed_fn=${meta.bed}" : ''
     """
     mkdir -p ${meta.id}
@@ -28,8 +28,8 @@ process CLAIR3_CALL {
     # A wrong model is not an error to Clair3 -- it calls happily and the damage
     # shows up only as degraded concordance, so check the path exists up front.
     if [ ! -d "${params.clair3_model_dir}/${model}" ]; then
-        echo "rocbio: Clair3 model '${model}' not found in ${params.clair3_model_dir}" >&2
-        echo "rocbio: available: \$(ls ${params.clair3_model_dir} 2>/dev/null | tr '\\n' ' ')" >&2
+        echo "genomics-toolkit: Clair3 model '${model}' not found in ${params.clair3_model_dir}" >&2
+        echo "genomics-toolkit: available: \$(ls ${params.clair3_model_dir} 2>/dev/null | tr '\\n' ' ')" >&2
         exit 1
     fi
 
@@ -48,7 +48,7 @@ process CLAIR3_CALL {
     "${task.process}":
         clair3: \$(run_clair3.sh --version 2>&1 | head -1 || echo unknown)
         model: ${model}
-        gpu: ${Rocbio.flag(params.gpu_call)}
+        gpu: ${GenomicsToolkit.flag(params.gpu_call)}
     END_VERSIONS
     """
 

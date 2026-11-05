@@ -17,8 +17,8 @@ process MINIMAP2_ALIGN {
     script:
     def args    = task.ext.args   ?: ''
     def prefix  = task.ext.prefix ?: "${meta.id}"
-    def bind    = Rocm.bind(task, params)
-    def use_gpu = Rocbio.flag(params.gpu_align) ? 'true' : 'false'
+    def bind    = Gpu.bind(task, params)
+    def use_gpu = GenomicsToolkit.flag(params.gpu_align) ? 'true' : 'false'
     // minimap2 threads are the bottleneck on the CPU side of the pipe; leave
     // a couple of cores for the BAM encoder downstream
     def mm_cpus = Math.max(1, (task.cpus as int) - 2)

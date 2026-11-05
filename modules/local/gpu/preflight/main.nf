@@ -24,11 +24,11 @@ process ROCM_PREFLIGHT {
     path 'versions.yml'                    , emit: versions
 
     script:
-    def strict = Rocbio.flag(params.rocm_strict) ? '--strict' : ''
+    def strict = GenomicsToolkit.flag(params.rocm_strict) ? '--strict' : ''
     def expect = params.gfx_arch ? "--expect ${params.gfx_arch}" : ''
-    def bind   = Rocm.bind(task, params)
+    def bind   = Gpu.bind(task, params)
     """
-    ${bind} rocm-preflight ${strict} ${expect} --out rocm_preflight.${component}.json
+    ${bind} gpu-preflight ${strict} ${expect} --out rocm_preflight.${component}.json
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process} (${component})":

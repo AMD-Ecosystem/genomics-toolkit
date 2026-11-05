@@ -30,7 +30,7 @@ data/
 *.vcf.gz.tbi
 results-test/
 
-# component source: fetched by `rocbio components sync`, not tracked
+# component source: fetched by `genomics-toolkit components sync`, not tracked
 components/src/
 
 # GIAB benchmark data (fetched, not tracked)

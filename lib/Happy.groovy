@@ -12,7 +12,7 @@ class Happy {
     static Map parseSummary(Object csv) {
         def lines = new File(csv.toString()).readLines().findAll { it.trim() }
         if (lines.size() < 2) {
-            throw new IllegalStateException("rocbio: hap.py summary is empty: ${csv}")
+            throw new IllegalStateException("genomics-toolkit: hap.py summary is empty: ${csv}")
         }
 
         def header = splitCsv(lines[0])
@@ -21,7 +21,7 @@ class Happy {
         def iF1     = header.indexOf('METRIC.F1_Score')
         if (iType < 0 || iFilter < 0 || iF1 < 0) {
             throw new IllegalStateException(
-                "rocbio: unexpected hap.py summary columns in ${csv}: ${header}")
+                "genomics-toolkit: unexpected hap.py summary columns in ${csv}: ${header}")
         }
 
         def out = [:]

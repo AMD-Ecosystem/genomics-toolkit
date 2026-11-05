@@ -24,7 +24,7 @@ workflow JOINT_GENOTYPE {
         .map { files -> [ [ id: cohort, n: files.size() ], files ] }
         .filter { meta, files ->
             if (meta.n < 2) {
-                log.info "rocbio: joint genotyping skipped, needs 2+ samples (got ${meta.n})"
+                log.info "genomics-toolkit: joint genotyping skipped, needs 2+ samples (got ${meta.n})"
                 return false
             }
             true

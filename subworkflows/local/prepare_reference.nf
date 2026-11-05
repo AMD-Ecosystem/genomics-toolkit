@@ -14,7 +14,7 @@ workflow PREPARE_REFERENCE {
     ch_versions = Channel.empty()
 
     if (!params.fasta)
-        error "rocbio: --fasta is required"
+        error "genomics-toolkit: --fasta is required"
 
     ch_fasta = Channel.fromPath(params.fasta, checkIfExists: true).first()
 

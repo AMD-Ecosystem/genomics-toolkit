@@ -1,7 +1,7 @@
 /*
  * CPU staging steps around the GPU payloads.
  *
- * NOTE: sort / markdup / BQSR are the `fq2bam` equivalents and are currently the
+ * NOTE: sort / markdup / BQSR are the alignment-to-BAM stages and are currently the
  * serial bottleneck of the short-read lane. They are isolated in their own
  * processes (rather than fused into the aligner) precisely so they can be
  * swapped for GPU implementations without touching the workflows.

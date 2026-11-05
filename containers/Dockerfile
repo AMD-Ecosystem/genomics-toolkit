@@ -1,8 +1,8 @@
-# rocbio - one self-contained image with every component installed.
+# genomics-toolkit - one self-contained image with every component installed.
 #
-#   docker run --rm rocbio minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
-#   docker run --rm rocbio run_clair3.sh --bam_fn=... --use_gpu
-#   docker run --rm rocbio rocbio germline-lr --input samples.csv --fasta ref.fa
+#   docker run --rm genomics-toolkit minimap2 -ax map-ont ref.fa reads.fq.gz > aln.sam
+#   docker run --rm genomics-toolkit run_clair3.sh --bam_fn=... --use_gpu
+#   docker run --rm genomics-toolkit genomics-toolkit germline-lr --input samples.csv --fasta ref.fa
 #
 # Component SOURCE comes from the git submodules under components/src, so the
 # exact commit behind every binary is recorded in this repo's history.
@@ -36,8 +36,8 @@
 
 ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
-ARG CLAIR3_IMAGE=rocbio-component/clair3:gfx942_gfx950
-ARG DEEPVARIANT_IMAGE=rocbio-component/deepvariant:gfx942_gfx950
+ARG CLAIR3_IMAGE=genomics-toolkit-component/clair3:gfx942_gfx950
+ARG DEEPVARIANT_IMAGE=genomics-toolkit-component/deepvariant:gfx942_gfx950
 # minimap2 compiles against the ROCm the venv already carries (rocm[devel]
 # ships hipcc and the HIP cmake package), so the image ends up with exactly one
 # ROCm instead of a system /opt/rocm from a different release.
@@ -95,9 +95,9 @@ ARG NXF_VER=26.10.3
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     PYTHONNOUSERSITE=1 \
-    ROCBIO_IN_CONTAINER=1 \
-    ROCBIO_GFX_ARCH=${GFX_ARCH} \
-    ROCBIO_HOME=/opt/rocbio \
+    GENOMICS_TOOLKIT_IN_CONTAINER=1 \
+    GENOMICS_TOOLKIT_GFX_ARCH=${GFX_ARCH} \
+    GENOMICS_TOOLKIT_HOME=/opt/genomics-toolkit \
     NXF_HOME=/opt/nextflow \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
@@ -119,20 +119,20 @@ RUN cd /tmp \
 
 # The integration layer: pipelines, helpers, CLI. Component source is dropped
 # afterwards - only the built artefacts belong in the final image.
-COPY . ${ROCBIO_HOME}
-RUN rm -rf ${ROCBIO_HOME}/components/src ${ROCBIO_HOME}/.git ${ROCBIO_HOME}/.tools \
-    && chmod +x ${ROCBIO_HOME}/bin/* ${ROCBIO_HOME}/rocbio \
-    && ln -sf ${ROCBIO_HOME}/rocbio /usr/local/bin/rocbio
+COPY . ${GENOMICS_TOOLKIT_HOME}
+RUN rm -rf ${GENOMICS_TOOLKIT_HOME}/components/src ${GENOMICS_TOOLKIT_HOME}/.git ${GENOMICS_TOOLKIT_HOME}/.tools \
+    && chmod +x ${GENOMICS_TOOLKIT_HOME}/bin/* ${GENOMICS_TOOLKIT_HOME}/genomics-toolkit \
+    && ln -sf ${GENOMICS_TOOLKIT_HOME}/genomics-toolkit /usr/local/bin/genomics-toolkit
 
-ENV PATH=${ROCBIO_HOME}/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ENV PATH=${GENOMICS_TOOLKIT_HOME}/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
-RUN nextflow -version && samtools --version | head -1 && rocm-preflight --help >/dev/null
+RUN nextflow -version && samtools --version | head -1 && gpu-preflight --help >/dev/null
 
-LABEL org.opencontainers.image.title="rocbio" \
+LABEL org.opencontainers.image.title="genomics-toolkit" \
       org.opencontainers.image.description="Self-contained ROCm genomics toolkit: components + integration pipelines" \
-      org.opencontainers.image.source="https://github.com/AMD-Ecosystem/rocbio" \
-      rocbio.rocm="${ROCM_VERSION}" \
-      rocbio.gfx_arch="${GFX_ARCH}"
+      org.opencontainers.image.source="https://github.com/AMD-Ecosystem/genomics-toolkit" \
+      genomics-toolkit.rocm="${ROCM_VERSION}" \
+      genomics-toolkit.gfx_arch="${GFX_ARCH}"
 
 WORKDIR /work
 ENTRYPOINT []
@@ -159,7 +159,7 @@ COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
 # No /opt/rocm here: minimap2 is RPATH'd to the ROCm inside the venv that lr and
 # full each lay down, which is the same one PyTorch and TensorFlow use.
 
-ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     CLAIR3_PATH=/opt/bin \
     CLAIR3_MODEL_DIR=/opt/models \
     MIOPEN_USER_DB_PATH=/tmp/miopen \
@@ -177,11 +177,11 @@ COPY --from=src-clair3 /opt/venv   /opt/venv
 COPY --from=src-clair3 /opt/bin    /opt/bin
 COPY --from=src-clair3 /opt/models /opt/models
 
-RUN rocm-venv-ldconfig
+RUN venv-ldconfig
 
-RUN rocbio components verify minimap2 clair3 samtools
+RUN genomics-toolkit components verify minimap2 clair3 samtools
 
-LABEL rocbio.target="lr"
+LABEL genomics-toolkit.target="lr"
 
 # ----------------------------------------------------------------------- full
 # Built on `components`, NOT on `lr`: src-deepvariant is itself built on top of
@@ -203,7 +203,7 @@ COPY --from=src-deepvariant /opt/conda/envs/bio /opt/conda/envs/bio
 COPY --from=src-deepvariant /opt/models      /opt/models
 COPY --from=src-deepvariant /opt/smallmodels /opt/smallmodels
 
-RUN rocm-venv-ldconfig
+RUN venv-ldconfig
 
 # DeepVariant installs into Clair3's venv, and some of those installs leave the
 # previous distribution's metadata behind. Fails the build if a duplicate cannot
@@ -239,8 +239,8 @@ RUN set -eux; \
     done; \
     ls /opt/deepvariant/wrappers
 
-ENV PATH=/opt/rocbio/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
-RUN rocbio components verify
+RUN genomics-toolkit components verify
 
-LABEL rocbio.target="full"
+LABEL genomics-toolkit.target="full"

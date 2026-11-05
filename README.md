@@ -1,4 +1,4 @@
-# rocbio
+# genomics-toolkit
 
 A **self-contained container** for GPU-accelerated genomics on **AMD Instinct**
 (ROCm).
@@ -8,15 +8,15 @@ integrated pipeline over the same binaries:
 
 ```bash
 # individual component - no Nextflow, no orchestration
-docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
+docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
     minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam
 
-docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
+docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
     run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --use_gpu --output=out
 
 # integrated pipeline - same image, same binaries
-docker run --rm --device=/dev/kfd --device=/dev/dri rocbio \
-    rocbio germline-lr --input samples.csv --fasta GRCh38.fa --outdir results
+docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
+    genomics-toolkit germline-lr --input samples.csv --fasta GRCh38.fa --outdir results
 ```
 
 There is exactly one artefact to pull, validate, sign and ship — and a result
@@ -29,11 +29,11 @@ For the common single-sample case there is a front door using the flag
 vocabulary you already know:
 
 ```bash
-rocbio germline --ref GRCh38.fa \
+genomics-toolkit germline --ref GRCh38.fa \
     --in-fq HG003_R1.fq.gz HG003_R2.fq.gz \
     --out-bam HG003.bam --out-variants HG003.vcf.gz
 
-rocbio germline --ref GRCh38.fa --platform ont \
+genomics-toolkit germline --ref GRCh38.fa --platform ont \
     --in-bam HG003.bam --out-variants HG003.vcf.gz
 ```
 
@@ -71,17 +71,17 @@ submodule, so you can point the build at a local checkout — including one with
 uncommitted changes — without touching repo metadata.
 
 ```bash
-rocbio components sync                      # fetch anything missing
-rocbio components sync --src ~/work/src     # use a different source root
-rocbio components list                      # path + commit per component
+genomics-toolkit components sync                      # fetch anything missing
+genomics-toolkit components sync --src ~/work/src     # use a different source root
+genomics-toolkit components list                      # path + commit per component
 ```
 
 Sources are cloned from the public org by default. Override it to build from
 development repositories:
 
 ```bash
-rocbio components sync --git-base https://github.com/<org>
-export ROCBIO_GIT_BASE=https://github.com/<org>     # or set it per shell
+genomics-toolkit components sync --git-base https://github.com/<org>
+export GENOMICS_TOOLKIT_GIT_BASE=https://github.com/<org>     # or set it per shell
 ```
 
 Branch names differ between orgs, so the ref is resolved per-org from
@@ -93,7 +93,7 @@ to an account without access, point the clone at the right key:
 
 ```bash
 make sources SSH_KEY=~/.ssh/<your-key>
-export ROCBIO_SSH_KEY=~/.ssh/<your-key>
+export GENOMICS_TOOLKIT_SSH_KEY=~/.ssh/<your-key>
 ```
 
 That works for the initial clone, which is the case that matters. If you prefer
@@ -142,7 +142,7 @@ make stub         # run the whole DAG with stub tasks
 
 Inside the image, pipelines default to `-profile native,local`: everything is
 already on PATH, so there are no nested containers. Outside, they default to
-`-profile docker,local` and every process runs the same rocbio image.
+`-profile docker,local` and every process runs the same genomics-toolkit image.
 
 ## Samplesheet
 
@@ -185,7 +185,7 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 Build the image with `make image`:
 
 ```
-rocm/rocbio:0.1.0-rocm10.0
+rocm/genomics-toolkit:0.1.0-rocm10.0
 ```
 
 One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
@@ -193,7 +193,7 @@ there is no arch-specific tag to choose. ROCm 10.0 is what we build and validate
 against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and the tag
 carries it, so other ROCm releases can be built from the same source.
 
-rocbio builds every component from source rather than consuming any prebuilt
+genomics-toolkit builds every component from source rather than consuming any prebuilt
 component image, because no contract exists yet for how a downstream image
 should consume them. The `CLAIR3_IMAGE` / `DEEPVARIANT_IMAGE` build args are the
 seam if that changes.
@@ -205,15 +205,15 @@ seam if that changes.
 | `--gfx_arch` | `gfx942;gfx950` | build-time GPU targets; `;`-separated |
 | `--gpus_per_task` | `1` | GPUs a single GPU task requests |
 | `--gpu_maxforks` | `1` | concurrent GPU tasks (the CLI sets this to the GPU count) |
-| `--gpu_binding` | `true` | bind each task to distinct devices via `rocm-exec` |
-| `--gpu_lock_dir` | `/tmp/rocbio-gpu-locks` | node-local; override per user on shared nodes |
+| `--gpu_binding` | `true` | bind each task to distinct devices via `gpu-exec` |
+| `--gpu_lock_dir` | `/tmp/genomics-toolkit-gpu-locks` | node-local; override per user on shared nodes |
 | `--gpu_align` / `--gpu_call` | `true` | turn off to get a CPU baseline for A/B timing |
 | `--markdup` | `true` | duplicate marking; automatically skipped for long-read lanes |
 | `--truth_vcf` / `--truth_bed` | — | enables the hap.py accuracy gate |
 
 > Profiles that override `--outdir` should also set `--tracedir`: the timeline/
 > report file paths in `nextflow.config` are resolved before profiles apply.
-> Passing `--outdir` on the command line (or using `./rocbio`) handles both.
+> Passing `--outdir` on the command line (or using `./genomics-toolkit`) handles both.
 
 ## Layout
 
@@ -225,23 +225,23 @@ components/src/           component source, plain directories (gitignored)
 containers/Dockerfile     the self-contained image (targets: integration, full)
 conf/
   base.config             resource labels
-  rocm.config             GPU request / access / binding
+  gpu.config             GPU request / access / binding
   modules.config          per-process publishing and ext.args
   executors/              local, slurm, k8s
 workflows/                germline_longread.nf, germline_shortread.nf
 subworkflows/local/       input_check, prepare_reference, align_and_prep, benchmark_vcf
 modules/local/            one process per component invocation
-lib/                      Groovy helpers (Components, Rocm, Rocbio, Samplesheet)
-bin/                      rocm-exec, rocm-preflight  (bash only, zero deps)
+lib/                      Groovy helpers (Components, Gpu, GenomicsToolkit, Samplesheet)
+bin/                      gpu-exec, gpu-preflight  (bash only, zero deps)
 tests/                    synthetic data generator + aligner shim
-rocbio                    the toolkit CLI
+genomics-toolkit                    the toolkit CLI
 ```
 
-> Boolean flags are coerced via `Rocbio.flag()`: `--markdup false` arrives from
+> Boolean flags are coerced via `GenomicsToolkit.flag()`: `--markdup false` arrives from
 > the CLI as the *string* `"false"`, which is truthy in Groovy. Never read a
 > boolean param directly.
 
 ## Docs
 
 - [docs/architecture.md](docs/architecture.md) — design decisions, stage coverage, what to build next
-- [docs/gpu-scheduling.md](docs/gpu-scheduling.md) — why `accelerator` is not enough, and how `rocm-exec` works
+- [docs/gpu-scheduling.md](docs/gpu-scheduling.md) — why `accelerator` is not enough, and how `gpu-exec` works

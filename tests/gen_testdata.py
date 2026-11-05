@@ -95,7 +95,7 @@ def main() -> int:
 
     ref = make_reference(rng, args.length)
     with open(out / "ref.fa", "w") as fh:
-        fh.write(">chr20 synthetic rocbio test contig\n")
+        fh.write(">chr20 synthetic genomics-toolkit test contig\n")
         for i in range(0, len(ref), 60):
             fh.write(ref[i : i + 60] + "\n")
 

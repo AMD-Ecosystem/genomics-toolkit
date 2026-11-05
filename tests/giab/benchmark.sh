@@ -18,7 +18,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "${HERE}/../.." && pwd)"
-OUT="${BENCHMARK_OUTDIR:-${TMPDIR:-/tmp}/rocbio-benchmark}"
+OUT="${BENCHMARK_OUTDIR:-${TMPDIR:-/tmp}/genomics-toolkit-benchmark}"
 
 # Nextflow scratch is the bulk of a run -- tens of GB per lane -- and is pure
 # intermediate state, so it goes by default. It is kept on failure regardless:
@@ -63,12 +63,12 @@ run_lane() {
     case "${platform}" in
         ilmn)
             label="short read"
-            cmd=("${ROOT}/rocbio" germline-sr
+            cmd=("${ROOT}/genomics-toolkit" germline-sr
                  --min-snp-f1 "${SR_SNP}" --min-indel-f1 "${SR_INDEL}")
             ;;
         ont)
             label="long read"
-            cmd=("${ROOT}/rocbio" germline-lr
+            cmd=("${ROOT}/genomics-toolkit" germline-lr
                  --min-snp-f1 "${LR_SNP}" --min-indel-f1 "${LR_INDEL}")
             ;;
         *) echo "benchmark: unknown lane '${platform}'" >&2; return 2 ;;

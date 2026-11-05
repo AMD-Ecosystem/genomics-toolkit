@@ -17,7 +17,7 @@ purelib="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
 libdir="${purelib}/_rocm_sdk_core/lib"
 
 if [[ ! -e "${libdir}/libamdhip64.so.7" ]]; then
-    echo "rocm-venv-ldconfig: no HIP runtime under ${libdir}" >&2
+    echo "venv-ldconfig: no HIP runtime under ${libdir}" >&2
     exit 1
 fi
 
@@ -25,8 +25,8 @@ printf '%s\n' "${libdir}" > /etc/ld.so.conf.d/rocm-venv.conf
 ldconfig
 
 if ! ldconfig -p | grep -q 'libamdhip64\.so'; then
-    echo "rocm-venv-ldconfig: libamdhip64 still not in the loader cache" >&2
+    echo "venv-ldconfig: libamdhip64 still not in the loader cache" >&2
     exit 1
 fi
 
-echo "rocm-venv-ldconfig: registered ${libdir}"
+echo "venv-ldconfig: registered ${libdir}"

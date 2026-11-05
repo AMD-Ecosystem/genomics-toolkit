@@ -26,7 +26,7 @@ workflow INPUT_CHECK {
         .map { meta, files -> meta.id }
         .toList()
         .map { ids -> Samplesheet.checkUnique(ids) }
-        .subscribe { n -> log.info "rocbio: ${n} sample(s) loaded from ${samplesheet}" }
+        .subscribe { n -> log.info "genomics-toolkit: ${n} sample(s) loaded from ${samplesheet}" }
 
     ch_split = ch_rows.branch { meta, files ->
         bam  : meta.input_type == 'bam'

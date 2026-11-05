@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# rocm-exec - bind the current task to N free AMD GPUs, then exec the payload.
+# gpu-exec - bind the current task to N free AMD GPUs, then exec the payload.
 #
 # Nextflow's `accelerator` directive is only a scheduling *request*. On the
 # local/native executors, and on SLURM nodes shared by several job steps,
@@ -10,18 +10,18 @@
 # for exactly the lifetime of the payload (fds survive exec; the kernel
 # releases them on exit, including on SIGKILL).
 #
-#   rocm-exec --slots 1 --lock-dir /work/.rocbio-gpu-locks -- minimap2 ...
+#   gpu-exec --slots 1 --lock-dir /work/.genomics-toolkit-gpu-locks -- minimap2 ...
 #
 set -euo pipefail
 
 SLOTS=1
-LOCK_DIR="${ROCBIO_GPU_LOCK_DIR:-/tmp/rocbio-gpu-locks}"
+LOCK_DIR="${GENOMICS_TOOLKIT_GPU_LOCK_DIR:-/tmp/genomics-toolkit-gpu-locks}"
 VAR="ROCR_VISIBLE_DEVICES"
-TIMEOUT="${ROCBIO_GPU_WAIT:-7200}"
-VERBOSE="${ROCBIO_VERBOSE:-0}"
+TIMEOUT="${GENOMICS_TOOLKIT_GPU_WAIT:-7200}"
+VERBOSE="${GENOMICS_TOOLKIT_VERBOSE:-0}"
 
-die()  { echo "rocm-exec: $*" >&2; exit 1; }
-note() { [[ "$VERBOSE" == "1" ]] && echo "rocm-exec: $*" >&2 || true; }
+die()  { echo "gpu-exec: $*" >&2; exit 1; }
+note() { [[ "$VERBOSE" == "1" ]] && echo "gpu-exec: $*" >&2 || true; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -38,8 +38,8 @@ done
 
 # ---------------------------------------------------------------- device count
 device_count() {
-    if [[ -n "${ROCBIO_GPU_COUNT:-}" ]]; then
-        echo "$ROCBIO_GPU_COUNT"; return
+    if [[ -n "${GENOMICS_TOOLKIT_GPU_COUNT:-}" ]]; then
+        echo "$GENOMICS_TOOLKIT_GPU_COUNT"; return
     fi
     # An upstream fence (K8s device plugin, SLURM --gres, docker --device=renderDN)
     # already narrowed the device list - honour it verbatim.
@@ -57,7 +57,7 @@ device_count() {
     # Deliberately NOT falling back to counting /dev/dri/renderD*: those include
     # non-GPU DRI devices, so that count over-reports and oversubscribes.
     if [[ $n -eq 0 ]]; then
-        echo "rocm-exec: cannot read KFD topology; assuming 1 device" >&2
+        echo "gpu-exec: cannot read KFD topology; assuming 1 device" >&2
         n=1
     fi
     echo "$n"
@@ -118,5 +118,5 @@ DEVICES="$(IFS=,; echo "${HELD[*]}")"
 export "${VAR}=${DEVICES}"
 unset HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES GPU_DEVICE_ORDINAL 2>/dev/null || true
 
-echo "[rocm-exec] ${VAR}=${DEVICES} (of ${NDEV} visible) -> $1" >&2
+echo "[gpu-exec] ${VAR}=${DEVICES} (of ${NDEV} visible) -> $1" >&2
 exec "$@"

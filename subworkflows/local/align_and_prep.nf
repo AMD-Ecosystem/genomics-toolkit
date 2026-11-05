@@ -7,9 +7,9 @@ include { SAMTOOLS_INDEX   } from '../../modules/local/samtools/main'
 /*
  * FASTQ -> analysis-ready, indexed BAM.
  *
- * This is the `fq2bam` equivalent. Today only the alignment step is on the GPU;
+ * This is the alignment-to-BAM stage. Today only the alignment step is on the GPU;
  * sort/markdup remain CPU (samtools). The stage boundary is explicit so a future
- * `rocbam` HIP implementation drops in by swapping two include statements.
+ * GPU HIP implementation drops in by swapping two include statements.
  *
  * minimap2 serves both lanes: `-x sr` for Illumina, `map-ont`/`map-hifi` for
  * long reads.
@@ -36,7 +36,7 @@ workflow ALIGN_AND_PREP {
 
     ch_markdup_metrics = Channel.empty()
 
-    if (want_markdup && Rocbio.flag(params.markdup)) {
+    if (want_markdup && GenomicsToolkit.flag(params.markdup)) {
         // markdup does its own collate/fixmate/sort, so skip the standalone sort
         SAMTOOLS_MARKDUP(ch_raw_bam)
         ch_bam             = SAMTOOLS_MARKDUP.out.bam

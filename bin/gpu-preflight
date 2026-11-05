@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# rocm-preflight - prove an AMD Instinct GPU is usable *inside the task sandbox*
+# gpu-preflight - prove an AMD Instinct GPU is usable *inside the task sandbox*
 # before a pipeline burns hours on a silent CPU fallback.
 #
-# Dependency-free on purpose. rocbio consumes upstream component images
+# Dependency-free on purpose. genomics-toolkit consumes upstream component images
 # unmodified, so this helper may land in a minimal biocontainer with no python,
 # no ROCm userspace and no coreutils extras. Everything here is bash + awk,
 # reading KFD sysfs directly; rocminfo is used only to enrich the device name
 # when it happens to be present.
 #
-#   rocm-preflight --strict --expect gfx942,gfx950 --out rocm_preflight.json
+#   gpu-preflight --strict --expect gfx942,gfx950 --out rocm_preflight.json
 #
 set -euo pipefail
 
@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
         --strict) STRICT=1; shift ;;
         --out)    OUT="${2:-}";    shift 2 ;;
         -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
-        *) echo "rocm-preflight: unknown option '$1'" >&2; exit 2 ;;
+        *) echo "gpu-preflight: unknown option '$1'" >&2; exit 2 ;;
     esac
 done
 
@@ -54,7 +54,7 @@ if command -v rocminfo >/dev/null 2>&1; then
     )
 fi
 
-# Optional upstream filter (device plugin, SLURM, rocm-exec)
+# Optional upstream filter (device plugin, SLURM, gpu-exec)
 FILTER="${ROCR_VISIBLE_DEVICES:-${HIP_VISIBLE_DEVICES:-}}"
 
 declare -a IDX=() ARCH=() NAME=() KFD=()
@@ -121,7 +121,7 @@ json_arr() { # quote+join
 cat "$OUT"
 
 if [[ ${#PROBLEMS[@]} -gt 0 ]]; then
-    for p in "${PROBLEMS[@]}"; do echo "rocm-preflight: $p" >&2; done
+    for p in "${PROBLEMS[@]}"; do echo "gpu-preflight: $p" >&2; done
     [[ $STRICT -eq 1 ]] && exit 1
 fi
 exit 0

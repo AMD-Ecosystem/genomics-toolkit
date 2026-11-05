@@ -5,7 +5,7 @@
  * separate concern from the per-sample callers, needs no GPU, and keeping it
  * out avoids growing the accelerated image for a CPU tool.
  *
- * GLnexus writes BCF on stdout; bcftools comes from the rocbio image via the
+ * GLnexus writes BCF on stdout; bcftools comes from the genomics-toolkit image via the
  * PATH Nextflow injects, so the conversion happens in a second process.
  */
 process GLNEXUS_JOINT {

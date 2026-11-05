@@ -1,13 +1,13 @@
 import groovy.json.JsonSlurper
 
 /**
- * rocbio ships as one self-contained image with every component installed, so
+ * genomics-toolkit ships as one self-contained image with every component installed, so
  * every process resolves to the SAME image reference. The per-component name is
  * kept in the module signatures because it still drives:
  *
  *   - per-component overrides (--component_image_clair3 <dev build>)
  *   - the preflight tag, so a failure names the component that failed
- *   - `rocbio components info <name>` for standalone use
+ *   - `genomics-toolkit components info <name>` for standalone use
  *
  * Under `-profile native` (the normal case when you are already INSIDE the
  * image) the container directive is ignored and everything resolves on PATH.
@@ -20,7 +20,7 @@ class Components {
         if( cache == null ) {
             def f = new File(params.component_registry.toString())
             if( !f.exists() )
-                throw new IllegalStateException("rocbio: component registry not found at ${f}")
+                throw new IllegalStateException("genomics-toolkit: component registry not found at ${f}")
             cache = new JsonSlurper().parse(f) as Map
         }
         return cache
@@ -30,7 +30,7 @@ class Components {
         def c = registry(params).components[name]
         if( c == null )
             throw new IllegalArgumentException(
-                "rocbio: unknown component '${name}'. Installed: ${names(params).join(', ')}")
+                "genomics-toolkit: unknown component '${name}'. Installed: ${names(params).join(', ')}")
         return c as Map
     }
 
@@ -44,7 +44,7 @@ class Components {
             : registry(params).rocm_default.toString()
     }
 
-    /** The single self-contained rocbio image.
+    /** The single self-contained genomics-toolkit image.
      *
      *  Not arch-tagged: one image covers every supported gfx target
      *  (GFX_ARCH="gfx942;gfx950"). The tag carries the ROCm version because the
@@ -70,7 +70,7 @@ class Components {
         def key = "component_image_${name}".toString()
         if( params.containsKey(key) && params[key] )
             return params[key].toString()
-        // hap.py stays out of the rocbio image: the accuracy gate must not run
+        // hap.py stays out of the genomics-toolkit image: the accuracy gate must not run
         // on vendor-assembled tooling to be credible
         def prebuilt = c.source?.prebuilt_image
         if( prebuilt )

@@ -22,8 +22,8 @@ process DEEPVARIANT_CALL {
     script:
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
-    def bind   = Rocm.bind(task, params)
-    def model  = Rocm.dvModelType(params, meta.platform)
+    def bind   = Gpu.bind(task, params)
+    def model  = Gpu.dvModelType(params, meta.platform)
     def bed    = meta.bed ? "--regions=${meta.bed}" : ''
     // make_examples is CPU-bound and shards well; call_variants is the GPU stage.
     """
@@ -43,7 +43,7 @@ process DEEPVARIANT_CALL {
     "${task.process}":
         deepvariant: \$(run_deepvariant --version 2>&1 | head -1 || echo unknown)
         model_type: ${model}
-        gpu: ${Rocbio.flag(params.gpu_call)}
+        gpu: ${GenomicsToolkit.flag(params.gpu_call)}
     END_VERSIONS
     """
 

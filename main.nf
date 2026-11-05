@@ -1,12 +1,12 @@
 #!/usr/bin/env nextflow
 /*
- * rocbio - GPU-accelerated genomics pipelines for AMD Instinct (ROCm)
+ * genomics-toolkit - GPU-accelerated genomics pipelines for AMD Instinct (ROCm)
  *
  *   nextflow run . -profile docker,local --pipeline germline_lr \
  *       --input samplesheet.csv --fasta GRCh38.fa --outdir results
  *
  * Or via the wrapper, which auto-detects GPU count and arch:
- *   ./rocbio germline-lr --input samplesheet.csv --fasta GRCh38.fa
+ *   ./genomics-toolkit germline-lr --input samplesheet.csv --fasta GRCh38.fa
  */
 
 include { GERMLINE_LONGREAD  } from './workflows/germline_longread'
@@ -14,16 +14,16 @@ include { GERMLINE_SHORTREAD } from './workflows/germline_shortread'
 
 workflow {
     main:
-    if( Rocbio.flag(params.help) ) {
-        log.info Rocbio.help(params, workflow.manifest.version)
+    if( GenomicsToolkit.flag(params.help) ) {
+        log.info GenomicsToolkit.help(params, workflow.manifest.version)
     }
     else {
-        def errs = Rocbio.problems(params)
+        def errs = GenomicsToolkit.problems(params)
         if( errs )
-            error("rocbio: " + errs.join('\n       '))
+            error("genomics-toolkit: " + errs.join('\n       '))
 
-        log.info "rocbio: target arch = ${params.gfx_arch ?: 'manifest default'}"
-        log.info "rocbio: containers  = ${Rocbio.containerSummary(params)}"
+        log.info "genomics-toolkit: target arch = ${params.gfx_arch ?: 'manifest default'}"
+        log.info "genomics-toolkit: containers  = ${GenomicsToolkit.containerSummary(params)}"
 
         if( params.pipeline == 'germline_lr' )
             GERMLINE_LONGREAD()
@@ -38,7 +38,7 @@ workflow {
     def tracedir = params.tracedir
     run.onComplete {
         log.info """
-        rocbio ${run.success ? 'SUCCESS' : 'FAILED'}
+        genomics-toolkit ${run.success ? 'SUCCESS' : 'FAILED'}
           duration : ${run.duration}
           outdir   : ${outdir}
           report   : ${tracedir}/report.html

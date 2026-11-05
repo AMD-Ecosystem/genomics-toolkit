@@ -1,7 +1,7 @@
 # GPU scheduling and device binding
 
 Three separate problems get conflated whenever people wire GPUs into a workflow
-engine. `rocbio` keeps them apart.
+engine. `genomics-toolkit` keeps them apart.
 
 ## 1. Request — telling the scheduler you need a GPU
 
@@ -48,10 +48,10 @@ With `--gpu_maxforks 4` on a 4-GPU node, Nextflow will happily run four GPU
 tasks at once — and all four will initialise device 0, because nothing told them
 otherwise. You get 4× memory pressure on one GPU and three idle GPUs.
 
-`bin/rocm-exec` fixes this:
+`bin/gpu-exec` fixes this:
 
 ```bash
-rocm-exec --slots 1 --lock-dir /tmp/rocbio-gpu-locks --var ROCR_VISIBLE_DEVICES -- minimap2 ...
+gpu-exec --slots 1 --lock-dir /tmp/genomics-toolkit-gpu-locks --var ROCR_VISIBLE_DEVICES -- minimap2 ...
 ```
 
 1. Count visible devices from KFD sysfs (`simd_count > 0`), honouring any
@@ -73,11 +73,11 @@ wrong.
 `ROCR_VISIBLE_DEVICES` filters at the ROCr runtime level, below HIP. It therefore
 applies to everything — HIP, PyTorch, TensorFlow, `rocminfo`, and non-HIP ROCm
 code — and the selected devices are renumbered from 0. Setting both variables
-double-filters and selects the wrong device, so `rocm-exec` unsets the others.
+double-filters and selects the wrong device, so `gpu-exec` unsets the others.
 
 ### Lock directory placement
 
-The lock directory is node-local (`/tmp/rocbio-gpu-locks`) by design. GPU
+The lock directory is node-local (`/tmp/genomics-toolkit-gpu-locks`) by design. GPU
 contention is a per-node property; putting the locks on a shared filesystem
 would make `flock` serialise tasks running on *different* nodes, and `flock` over
 NFS is unreliable anyway.
@@ -85,22 +85,22 @@ NFS is unreliable anyway.
 On a multi-tenant node, give each user their own:
 
 ```bash
---gpu_lock_dir /tmp/rocbio-gpu-locks-$USER
+--gpu_lock_dir /tmp/genomics-toolkit-gpu-locks-$USER
 ```
 
 ### When binding is skipped
 
-`Rocm.bind()` returns an empty prefix when:
+`Gpu.bind()` returns an empty prefix when:
 
 - `--gpu_binding false`, or
 - the executor already fences devices (`k8s`, `awsbatch`, `google-batch`).
 
-`rocm-exec` additionally degrades to a plain `exec` if `flock` is unavailable in
+`gpu-exec` additionally degrades to a plain `exec` if `flock` is unavailable in
 the image, so a missing util-linux never breaks a run — it only loses isolation.
 
 ## 4. Preflight
 
-`bin/rocm-preflight` runs as the first GPU-labelled process, inside the same
+`bin/gpu-preflight` runs as the first GPU-labelled process, inside the same
 container and under the same device filter as the real payloads, and reports:
 
 ```json
@@ -115,7 +115,7 @@ finishing 30× slower.
 ## Sizing
 
 ```bash
-./rocbio doctor       # prints suggested --gfx_arch and --gpu_maxforks
+./genomics-toolkit doctor       # prints suggested --gfx_arch and --gpu_maxforks
 ```
 
 Rules of thumb:

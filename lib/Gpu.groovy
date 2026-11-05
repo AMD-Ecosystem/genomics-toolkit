@@ -1,19 +1,19 @@
 /**
- * Helpers for emitting the rocm-exec device-binding prefix into task scripts.
+ * Helpers for emitting the gpu-exec device-binding prefix into task scripts.
  *
  * Returns an empty string when binding is disabled or when the executor already
  * fences devices for us (K8s device plugin, SLURM --gres), so the same module
  * source works unchanged in every deployment.
  */
-class Rocm {
+class Gpu {
 
     static final Set<String> FENCED_EXECUTORS = ['k8s', 'awsbatch', 'google-batch'] as Set
 
     static String bind(task, params, int slots = 0) {
-        if (!Rocbio.flag(params.gpu_binding)) return ''
+        if (!GenomicsToolkit.flag(params.gpu_binding)) return ''
         if (task?.executor in FENCED_EXECUTORS) return ''
         def n = slots > 0 ? slots : (params.gpus_per_task as int)
-        return "rocm-exec --slots ${n} --lock-dir '${params.gpu_lock_dir}' --var ${params.gpu_binding_var} --"
+        return "gpu-exec --slots ${n} --lock-dir '${params.gpu_lock_dir}' --var ${params.gpu_binding_var} --"
     }
 
     /** Clair3 pretrained model name for a sequencing platform. */
@@ -23,7 +23,7 @@ class Rocm {
             case 'ont' : return 'r1041_e82_400bps_sup_v520'
             case 'hifi': return 'hifi_revio'
             case 'ilmn': return 'ilmn'
-            default    : throw new IllegalArgumentException("rocbio: no default Clair3 model for platform '${platform}'")
+            default    : throw new IllegalArgumentException("genomics-toolkit: no default Clair3 model for platform '${platform}'")
         }
     }
 
@@ -35,7 +35,7 @@ class Rocm {
             case 'wes' : return 'WES'
             case 'hifi': return 'PACBIO'
             case 'ont' : return 'ONT_R104'
-            default    : throw new IllegalArgumentException("rocbio: no default DeepVariant model for platform '${platform}'")
+            default    : throw new IllegalArgumentException("genomics-toolkit: no default DeepVariant model for platform '${platform}'")
         }
     }
 
@@ -45,7 +45,7 @@ class Rocm {
             case 'ont' : return 'map-ont'
             case 'hifi': return 'map-hifi'
             case 'ilmn': return 'sr'
-            default    : throw new IllegalArgumentException("rocbio: no minimap2 preset for platform '${platform}'")
+            default    : throw new IllegalArgumentException("genomics-toolkit: no minimap2 preset for platform '${platform}'")
         }
     }
 }

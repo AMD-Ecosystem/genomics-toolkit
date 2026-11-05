@@ -14,12 +14,12 @@
 #
 # Reads are converted back to FASTQ on purpose. The published BAMs were aligned
 # by someone else; feeding our own aligner the reads is what makes this a test
-# of the rocbio lane rather than of their alignment.
+# of the genomics-toolkit lane rather than of their alignment.
 set -euo pipefail
 
 PLATFORM="${1:-ilmn}"
 OUT="${2:-$(cd "$(dirname "$0")" && pwd)/data-${PLATFORM}}"
-IMAGE="${ROCBIO_IMAGE:-rocm/rocbio:0.1.0-rocm10.0}"
+IMAGE="${GENOMICS_TOOLKIT_IMAGE:-rocm/genomics-toolkit:0.1.0-rocm10.0}"
 
 case "${PLATFORM}" in
     ilmn|ont|hifi) ;;
@@ -29,7 +29,7 @@ esac
 mkdir -p "${OUT}"
 cd "${OUT}"
 
-# Run htslib tools from the rocbio image so this needs nothing installed.
+# Run htslib tools from the genomics-toolkit image so this needs nothing installed.
 sam() { docker run --rm -v "${OUT}:${OUT}" -w "${OUT}" "${IMAGE}" bash -lc "$*"; }
 
 # bio8.cs.hku.hk answers curl's default user agent with 403 but serves wget.
@@ -128,5 +128,5 @@ echo "  truth records: $(sam 'zcat truth.vcf.gz | grep -vc "^#"' | tr -d '\r')"
 echo "  confident bp : $(awk '{s+=$3-$2} END{printf "%.3f Mb", s/1e6}' truth.bed)"
 echo
 if [[ "${PLATFORM}" == "ilmn" ]]; then LANE=germline-sr; else LANE=germline-lr; fi
-echo "run:  ./rocbio ${LANE} --input ${OUT}/samplesheet.csv --fasta ${OUT}/chr20.fa \\"
+echo "run:  ./genomics-toolkit ${LANE} --input ${OUT}/samplesheet.csv --fasta ${OUT}/chr20.fa \\"
 echo "        --truth-vcf ${OUT}/truth.vcf.gz --truth-bed ${OUT}/truth.bed --outdir <dir>"
