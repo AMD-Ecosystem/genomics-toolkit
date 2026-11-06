@@ -20,7 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-include { ROCM_PREFLIGHT    } from '../modules/local/gpu/preflight/main'
+include { GPU_PREFLIGHT    } from '../modules/local/gpu/preflight/main'
 include { CLAIR3_CALL       } from '../modules/local/clair3/call/main'
 include { SAMTOOLS_STATS    } from '../modules/local/samtools/main'
 include { COLLATE_VERSIONS  } from '../modules/local/utils/collate_versions/main'
@@ -41,8 +41,8 @@ workflow GERMLINE_LONGREAD {
     ch_versions = Channel.empty()
 
     if (!GenomicsToolkit.flag(params.skip_preflight)) {
-        ROCM_PREFLIGHT(Channel.of('minimap2', 'clair3'))
-        ch_versions = ch_versions.mix(ROCM_PREFLIGHT.out.versions)
+        GPU_PREFLIGHT(Channel.of('minimap2', 'clair3'))
+        ch_versions = ch_versions.mix(GPU_PREFLIGHT.out.versions)
     }
 
     INPUT_CHECK(params.input, params.platform)

@@ -32,13 +32,13 @@
 # reading KFD sysfs directly; rocminfo is used only to enrich the device name
 # when it happens to be present.
 #
-#   gpu-preflight --strict --expect gfx942,gfx950 --out rocm_preflight.json
+#   gpu-preflight --strict --expect gfx942,gfx950 --out gpu_preflight.json
 #
 set -euo pipefail
 
 EXPECT=""
 STRICT=0
-OUT="rocm_preflight.json"
+OUT="gpu_preflight.json"
 NODES=/sys/class/kfd/kfd/topology/nodes
 
 while [[ $# -gt 0 ]]; do

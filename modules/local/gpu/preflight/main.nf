@@ -28,7 +28,7 @@
  * them. An arch-mismatched or CPU-only image is then caught in seconds instead
  * of after the aligner has already run.
  */
-process ROCM_PREFLIGHT {
+process GPU_PREFLIGHT {
     tag { component }
     label 'process_single'
     label 'gpu'
@@ -42,7 +42,7 @@ process ROCM_PREFLIGHT {
     val component
 
     output:
-    path "rocm_preflight.${component}.json", emit: report
+    path "gpu_preflight.${component}.json", emit: report
     path 'versions.yml'                    , emit: versions
 
     script:
@@ -50,20 +50,20 @@ process ROCM_PREFLIGHT {
     def expect = params.gfx_arch ? "--expect ${params.gfx_arch}" : ''
     def bind   = Gpu.bind(task, params)
     """
-    ${bind} gpu-preflight ${strict} ${expect} --out rocm_preflight.${component}.json
+    ${bind} gpu-preflight ${strict} ${expect} --out gpu_preflight.${component}.json
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process} (${component})":
         image: ${Components.image(component, params)}
-        rocm: \$(sed -n 's/.*"rocm_version": "\\([^"]*\\)".*/\\1/p' rocm_preflight.${component}.json)
-        gpus: \$(sed -n 's/.*"gpu_count": \\([0-9]*\\).*/\\1/p' rocm_preflight.${component}.json)
-        archs: \$(sed -n 's/.*"archs": \\[\\(.*\\)\\].*/\\1/p' rocm_preflight.${component}.json | tr -d '"')
+        rocm: \$(sed -n 's/.*"rocm_version": "\\([^"]*\\)".*/\\1/p' gpu_preflight.${component}.json)
+        gpus: \$(sed -n 's/.*"gpu_count": \\([0-9]*\\).*/\\1/p' gpu_preflight.${component}.json)
+        archs: \$(sed -n 's/.*"archs": \\[\\(.*\\)\\].*/\\1/p' gpu_preflight.${component}.json | tr -d '"')
     END_VERSIONS
     """
 
     stub:
     """
-    echo '{"ok":true,"gpu_count":0,"archs":[],"problems":["stub"]}' > rocm_preflight.${component}.json
+    echo '{"ok":true,"gpu_count":0,"archs":[],"problems":["stub"]}' > gpu_preflight.${component}.json
     echo '"${task.process} (${component})": {rocm: stub}' > versions.yml
     """
 }
