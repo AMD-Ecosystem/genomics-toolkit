@@ -55,6 +55,8 @@ jobs:
           bash -n bin/gpu-exec bin/gpu-preflight
           python3 -m py_compile genomics-toolkit tests/gen_testdata.py
           nextflow -quiet run . --help -profile test
+      - name: Unit tests (lib/)
+        run: nextflow run tests/unit/lib_tests.nf -lib lib -ansi-log false
 
   image:
     runs-on: ubuntu-latest

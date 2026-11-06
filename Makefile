@@ -83,6 +83,12 @@ lint: tools ## parse-check every Nextflow script, helper and the registry
 stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
 	$(NEXTFLOW) run . -profile test,native --pipeline germline_lr -stub-run -ansi-log false
 
+.PHONY: test
+test: tools ## unit-test the helpers in lib/ (no containers, no GPU)
+	@out=$$($(NEXTFLOW) run tests/unit/lib_tests.nf -lib lib -ansi-log false 2>&1); st=$$?; \
+	 echo "$$out" | grep -E "unit-results:|FAIL |ERROR ~" || echo "$$out" | tail -5; \
+	 exit $$st
+
 .PHONY: smoke
 smoke: tools testdata ## run the long-read lane end to end on the synthetic data
 	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_lr -ansi-log false
