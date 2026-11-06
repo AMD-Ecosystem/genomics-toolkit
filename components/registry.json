@@ -205,10 +205,10 @@
       "verify": "glnexus_cli --help 2>&1 | head -1",
       "standalone": "glnexus_cli --config DeepVariant_unfiltered a.g.vcf.gz b.g.vcf.gz > cohort.bcf",
       "docs": "https://github.com/dnanexus-rnd/GLnexus",
-      "note": "Runs from its own published image; the joint caller is a separate concern from the per-sample callers and does not belong in the GPU image.",
+      "note": "One self-contained binary over glibc, so it is installed in the image rather than pulled as a separate artefact. The GLNEXUS_JOINT process preloads jemalloc, which GLnexus warns about when absent; the preload is scoped to that process so it does not land on torch or TensorFlow.",
       "source": {
-        "build": "prebuilt",
-        "prebuilt_image": "ghcr.io/dnanexus-rnd/glnexus:v1.4.1"
+        "build": "prebuilt-binary",
+        "from_image": "ghcr.io/dnanexus-rnd/glnexus:v1.4.1"
       }
     }
   },

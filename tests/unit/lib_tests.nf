@@ -62,6 +62,16 @@ workflow {
         throw new AssertionError("expected ${type.simpleName}, nothing thrown" as Object)
     }
 
+    // Components reads the real registry.json, so these cases test the shipped
+    // registry rather than a fixture -- that is the point, the file is the
+    // thing that decides which image each component runs in.
+    // projectDir is this script's directory, so climb back to the repo root.
+    def registryParams = { ->
+        def reg = java.nio.file.Paths.get("${projectDir}/../../components/registry.json").normalize()
+        assert reg.toFile().exists() : "registry not found at ${reg}"
+        [component_registry: reg.toString()]
+    }
+
     def HEADER = 'Type,Filter,METRIC.F1_Score'
 
     def cases = [
@@ -209,6 +219,31 @@ workflow {
         assert Gpu.mm2Preset('ont') == 'map-ont'
         assert Gpu.mm2Preset('hifi') == 'map-hifi'
         assert Gpu.mm2Preset('ilmn') == 'sr'
+    },
+
+    // The image boundary is a deliberate decision, not an accident: everything
+    // the pipeline runs lives in one image, except the validator. These three
+    // cases pin that boundary so a stray prebuilt_image cannot quietly put a
+    // component back onto a separately pulled artefact.
+    'components in the image resolve to the unified image': {
+        def p = registryParams.call()
+        def img = Components.unified(p)
+        ['minimap2', 'clair3', 'deepvariant', 'glnexus'].each {
+            assert Components.image(it, p) == img : "${it} should resolve to ${img}"
+        }
+    },
+
+    'happy stays out of the image so the accuracy gate is independent': {
+        def p = registryParams.call()
+        def happy = Components.image('happy', p)
+        assert happy != Components.unified(p)
+        assert !happy.contains('genomics-toolkit')
+    },
+
+    'a per-component override still wins over the unified image': {
+        def p = registryParams.call()
+        p.component_image_clair3 = 'my/dev-build:test'
+        assert Components.image('clair3', p) == 'my/dev-build:test'
     },
 
     ]
