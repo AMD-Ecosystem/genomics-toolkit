@@ -31,6 +31,9 @@ JDK_VERSION  ?= 17
 NXF_VER      ?= 26.10.3
 export NXF_VER
 
+# The CLI needs 3.10+ for `X | None` annotations.
+PYTHON       ?= python3
+
 ARCH         ?= $(shell python3 -c "import json;print(json.load(open('components/registry.json'))['default_arch'])")
 PROFILE      ?= docker,local
 export NXF_HOME := $(TOOLS)/nxf
@@ -84,7 +87,14 @@ stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
 	$(NEXTFLOW) run . -profile test,native --pipeline germline_lr -stub-run -ansi-log false
 
 .PHONY: test
-test: tools ## unit-test the helpers in lib/ (no containers, no GPU)
+test: test-cli test-lib ## unit-test the CLI and the lib/ helpers (no containers, no GPU)
+
+.PHONY: test-cli
+test-cli: ## unit-test the python CLI helpers
+	@$(PYTHON) -m unittest discover -s tests/unit -q
+
+.PHONY: test-lib
+test-lib: tools ## unit-test the Groovy helpers in lib/
 	@out=$$($(NEXTFLOW) run tests/unit/lib_tests.nf -lib lib -ansi-log false 2>&1); st=$$?; \
 	 echo "$$out" | grep -E "unit-results:|FAIL |ERROR ~" || echo "$$out" | tail -5; \
 	 exit $$st
