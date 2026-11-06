@@ -42,7 +42,7 @@ graph TB
     HIP["HIP kernels (seed/chain/SW)"]; FW["PyTorch-ROCm · TF-ROCm · MIOpen · rocBLAS"]
   end
   subgraph L0["L0 · Platform"]
-    HW["ROCm 7.2.3 · MI300X gfx942 / MI355X gfx950"]
+    HW["ROCm 10.0.0 · MI300X gfx942 / MI355X gfx950"]
   end
   CLI --> NF --> IMG --> L2 --> L1 --> L0
 ```

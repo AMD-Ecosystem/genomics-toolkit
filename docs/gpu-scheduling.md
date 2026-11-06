@@ -104,7 +104,7 @@ the image, so a missing util-linux never breaks a run — it only loses isolatio
 container and under the same device filter as the real payloads, and reports:
 
 ```json
-{ "ok": true, "gpu_count": 1, "archs": ["gfx950"], "rocm_version": "7.2.3",
+{ "ok": true, "gpu_count": 1, "archs": ["gfx950"], "rocm_version": "10.0.0",
   "agents": [ { "index": 0, "arch": "gfx950", "name": "AMD Instinct MI355X" } ] }
 ```
 

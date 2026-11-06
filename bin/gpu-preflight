@@ -62,6 +62,13 @@ rocm_version() {
     for f in /opt/rocm/.info/version /opt/rocm/.info/version-dev; do
         [[ -r "$f" ]] && { tr -d '\n' < "$f"; return; }
     done
+    # ROCm may come from a pip venv instead of /opt/rocm, with no .info/version
+    for f in /opt/venv/lib/python*/site-packages/_rocm_sdk_core/.info/version; do
+        [[ -r "$f" ]] && { tr -d '\n' < "$f"; return; }
+    done
+    if command -v rocm-sdk >/dev/null 2>&1; then
+        rocm-sdk version 2>/dev/null | tr -d '\n' && return
+    fi
     echo ""
 }
 
