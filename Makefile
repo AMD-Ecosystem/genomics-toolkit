@@ -87,11 +87,25 @@ stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
 	$(NEXTFLOW) run . -profile test,native --pipeline germline_lr -stub-run -ansi-log false
 
 .PHONY: test
-test: test-cli test-lib ## unit-test the CLI and the lib/ helpers (no containers, no GPU)
+test: test-cli test-bin test-lib ## unit-test the CLI, bin/ and the lib/ helpers (no containers, no GPU)
 
 .PHONY: test-cli
 test-cli: ## unit-test the python CLI helpers
 	@$(PYTHON) -m unittest discover -s tests/unit -q
+
+.PHONY: test-bin
+test-bin: ## unit-test bin/gpu-exec (no GPU: the topology is faked)
+	@bash tests/unit/test_gpu_exec.sh
+
+# Nextflow stages bin/ into every task container, so these scripts have to work
+# on each base image the pipeline runs on -- not just on the host's bash.
+.PHONY: test-bin-images
+test-bin-images: ## run the bin/ tests inside every runtime base image
+	@for img in $$(./genomics-toolkit image ref --target full) jmcdani20/hap.py:v0.3.12; do \
+	   printf '%s: ' "$$img"; \
+	   docker run --rm -v "$(ROOT):/w:ro" -w /w --entrypoint bash "$$img" \
+	     tests/unit/test_gpu_exec.sh | tail -1 || exit 1; \
+	 done
 
 .PHONY: test-lib
 test-lib: tools ## unit-test the Groovy helpers in lib/

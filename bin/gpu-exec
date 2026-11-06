@@ -137,9 +137,13 @@ done
 DEVICES="$(IFS=,; echo "${HELD[*]}")"
 
 # ROCR_VISIBLE_DEVICES filters at the ROCr level, so HIP/PyTorch/TF then see the
-# selected devices renumbered from 0. Any stale downstream filter must go.
+# selected devices renumbered from 0. Any stale downstream filter must go --
+# except the one we just set, which --var may well point at. Unsetting that
+# would hand the payload every device while the log still claimed a binding.
 export "${VAR}=${DEVICES}"
-unset HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES GPU_DEVICE_ORDINAL 2>/dev/null || true
+for stale in HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES GPU_DEVICE_ORDINAL; do
+    [[ "$stale" == "$VAR" ]] || unset "$stale" 2>/dev/null || true
+done
 
 echo "[gpu-exec] ${VAR}=${DEVICES} (of ${NDEV} visible) -> $1" >&2
 exec "$@"
