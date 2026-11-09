@@ -118,9 +118,20 @@ test-lib: tools ## unit-test the Groovy helpers in lib/
 	 echo "$$out" | grep -E "unit-results:|FAIL |ERROR ~" || echo "$$out" | tail -5; \
 	 exit $$st
 
+# Matches conf/test.config's outdir, which is where `smoke` looks for calls.
+# The floors are deliberately slack: this catches a lane that has stopped
+# calling, it does not measure accuracy. `make benchmark` does that against GIAB.
+SMOKE_OUTDIR        ?= results-test
+SMOKE_MIN_RECALL    ?= 0.90
+SMOKE_MIN_PRECISION ?= 0.80
+
 .PHONY: smoke
-smoke: tools testdata ## run the long-read lane end to end on the synthetic data
+smoke: tools testdata ## run the long-read lane end to end and check calls against truth
 	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_lr -ansi-log false
+	@$(PYTHON) tests/check_calls.py --label "long read" \
+	    --called $(SMOKE_OUTDIR)/variants/sampleA/merge_output.vcf.gz \
+	    --truth tests/data/sampleA.truth.vcf \
+	    --min-recall $(SMOKE_MIN_RECALL) --min-precision $(SMOKE_MIN_PRECISION)
 
 .PHONY: benchmark
 benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="ilmn ont" KEEP=1)
