@@ -218,6 +218,21 @@ class PythonVersion(EnvIsolated):
         self.assertEqual(cli.python_version(REG, Args()), "3.11")
 
 
+class BuildArgWiring(unittest.TestCase):
+    def test_from_image_components_are_consumed_by_the_dockerfile(self):
+        """docker ignores a --build-arg that no ARG declares, without erroring,
+        so a typo here reverts the tag to whatever the Dockerfile defaults to
+        and the registry silently stops mattering."""
+        reg = cli.registry()
+        dockerfile = (ROOT / "containers" / "Dockerfile").read_text()
+        wired = [n for n, s in reg["components"].items()
+                 if s.get("source", {}).get("from_image")]
+        self.assertTrue(wired, "no from_image components; this test has gone stale")
+        for name in wired:
+            with self.subTest(component=name):
+                self.assertIn(f"ARG {name.upper()}_IMAGE", dockerfile)
+
+
 class SourceDir(unittest.TestCase):
     def test_a_relative_root_resolves_against_the_repo(self):
         """Otherwise the answer depends on the caller's cwd."""

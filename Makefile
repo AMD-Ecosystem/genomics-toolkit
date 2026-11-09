@@ -34,6 +34,10 @@ export NXF_VER
 # The CLI needs 3.10+ for `X | None` annotations.
 PYTHON       ?= python3
 
+# hap.py is the one component not in the image, so its tag lives in the registry
+# rather than being repeated wherever a target needs it.
+HAPPY_IMAGE  ?= $(shell $(PYTHON) -c "import json;print(json.load(open('components/registry.json'))['components']['happy']['source']['prebuilt_image'])")
+
 ARCH         ?= $(shell python3 -c "import json;print(json.load(open('components/registry.json'))['default_arch'])")
 PROFILE      ?= docker,local
 export NXF_HOME := $(TOOLS)/nxf
@@ -101,10 +105,11 @@ test-bin: ## unit-test bin/gpu-exec (no GPU: the topology is faked)
 # on each base image the pipeline runs on -- not just on the host's bash.
 .PHONY: test-bin-images
 test-bin-images: ## run the bin/ tests inside every runtime base image
-	@for img in $$(./genomics-toolkit image ref --target full) jmcdani20/hap.py:v0.3.12; do \
+	@for img in $$(./genomics-toolkit image ref --target full) $(HAPPY_IMAGE); do \
 	   printf '%s: ' "$$img"; \
-	   docker run --rm -v "$(ROOT):/w:ro" -w /w --entrypoint bash "$$img" \
-	     tests/unit/test_gpu_exec.sh | tail -1 || exit 1; \
+	   out=$$(docker run --rm -v "$(ROOT):/w:ro" -w /w --entrypoint bash "$$img" \
+	          tests/unit/test_gpu_exec.sh 2>&1) || { echo FAILED; echo "$$out" | tail -5; exit 1; }; \
+	   echo "$$out" | tail -1; \
 	 done
 
 .PHONY: test-lib
