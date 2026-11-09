@@ -170,9 +170,11 @@ def write_truth_vcf(path: Path, contig: str, ref_len: int, sample: str,
 
 
 def write_fastq(path: Path, records) -> None:
-    with gzip.open(path, "wt") as fh:
+    # mtime=0: gzip otherwise stamps the clock into the header, so identical
+    # data hashes differently run to run.
+    with gzip.GzipFile(path, "wb", mtime=0) as gz:
         for name, seq, qual in records:
-            fh.write(f"@{name}\n{seq}\n+\n{qual}\n")
+            gz.write(f"@{name}\n{seq}\n+\n{qual}\n".encode())
 
 
 def long_reads(rng: random.Random, haps: list[str], n: int):
