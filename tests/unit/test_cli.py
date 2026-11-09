@@ -33,6 +33,7 @@ Run with:    python3 -m unittest discover -s tests/unit -v
 """
 
 import os
+import re
 import types
 import unittest
 from pathlib import Path
@@ -219,18 +220,45 @@ class PythonVersion(EnvIsolated):
 
 
 class BuildArgWiring(unittest.TestCase):
-    def test_from_image_components_are_consumed_by_the_dockerfile(self):
-        """docker ignores a --build-arg that no ARG declares, without erroring,
-        so a typo here reverts the tag to whatever the Dockerfile defaults to
-        and the registry silently stops mattering."""
-        reg = cli.registry()
-        dockerfile = (ROOT / "containers" / "Dockerfile").read_text()
-        wired = [n for n, s in reg["components"].items()
-                 if s.get("source", {}).get("from_image")]
-        self.assertTrue(wired, "no from_image components; this test has gone stale")
-        for name in wired:
-            with self.subTest(component=name):
-                self.assertIn(f"ARG {name.upper()}_IMAGE", dockerfile)
+    """The CLI passes component tags as --build-arg <NAME>_IMAGE. Every way this
+    chain can break is silent: docker accepts a --build-arg nothing declares,
+    and ignores an ARG nothing references. Either way the build falls back to
+    the Dockerfile default and the registry stops deciding anything, with no
+    message to say so."""
+
+    DOCKERFILE = (ROOT / "containers" / "Dockerfile").read_text()
+
+    def image_arg_components(self):
+        """Components whose tag cmd_image passes: built here, or copied from an
+        upstream image the registry names."""
+        return [n for n, s in cli.registry()["components"].items()
+                if s.get("source", {}).get("from_image")
+                or s.get("source", {}).get("build") == "dockerfile"]
+
+    def test_the_arg_is_declared(self):
+        names = self.image_arg_components()
+        self.assertTrue(names, "no component takes an image build-arg; test has gone stale")
+        for n in names:
+            with self.subTest(component=n):
+                self.assertRegex(self.DOCKERFILE, rf"(?m)^ARG {n.upper()}_IMAGE\b")
+
+    def test_the_arg_is_consumed_by_a_from(self):
+        """Declaring it is not enough. Hardcode the FROM and the ARG is still
+        declared, the build-arg still accepted, and nothing uses it -- which is
+        the exact symptom this guards against."""
+        for n in self.image_arg_components():
+            with self.subTest(component=n):
+                self.assertRegex(self.DOCKERFILE, rf"(?m)^FROM \$\{{{n.upper()}_IMAGE\}}")
+
+    def test_no_image_arg_is_left_dangling(self):
+        """The reverse direction: an ARG *_IMAGE nobody references is dead weight
+        that still reads like a working seam."""
+        declared = set(re.findall(r"(?m)^ARG ([A-Z0-9_]+_IMAGE)\b", self.DOCKERFILE))
+        self.assertTrue(declared)
+        for arg in sorted(declared):
+            with self.subTest(arg=arg):
+                self.assertTrue(re.search(rf"\$\{{{arg}\}}", self.DOCKERFILE),
+                                f"{arg} is declared but never referenced")
 
 
 class SourceDir(unittest.TestCase):
