@@ -133,6 +133,27 @@ smoke: tools testdata ## run the long-read lane end to end and check calls again
 	    --truth tests/data/sampleA.truth.vcf \
 	    --min-recall $(SMOKE_MIN_RECALL) --min-precision $(SMOKE_MIN_PRECISION)
 
+# The short-read lane needs more memory than the long-read one (DeepVariant
+# carries TensorFlow), which is why it is a separate target rather than folded
+# into `smoke`.
+SMOKE_SR_OUTDIR ?= results-test-sr
+
+.PHONY: smoke-sr
+smoke-sr: tools testdata ## run the short-read lane + joint genotyping and check calls against truth
+	$(NEXTFLOW) run . -profile test,$(PROFILE) --pipeline germline_sr \
+	    --input tests/data/samplesheet_sr.csv --platform ilmn --joint true \
+	    --outdir $(SMOKE_SR_OUTDIR) -ansi-log false
+	@for s in sampleB sampleC; do \
+	   $(PYTHON) tests/check_calls.py --label "short read $$s" \
+	     --called $(SMOKE_SR_OUTDIR)/variants/$$s/$$s.vcf.gz \
+	     --truth tests/data/$$s.truth.vcf \
+	     --min-recall $(SMOKE_MIN_RECALL) --min-precision $(SMOKE_MIN_PRECISION) || exit 1; \
+	 done
+	@$(PYTHON) tests/check_calls.py --label "joint cohort" \
+	    --called $(SMOKE_SR_OUTDIR)/joint/cohort.vcf.gz \
+	    --truth tests/data/sampleB.truth.vcf tests/data/sampleC.truth.vcf \
+	    --min-recall $(SMOKE_MIN_RECALL) --min-precision $(SMOKE_MIN_PRECISION)
+
 .PHONY: benchmark
 benchmark: ## run both lanes against GIAB and enforce the measured F1 (LANES="ilmn ont" KEEP=1)
 	@./tests/giab/benchmark.sh $(LANES) $(if $(KEEP),--keep,)

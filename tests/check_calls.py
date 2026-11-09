@@ -63,7 +63,9 @@ def read_vcf(path: Path, pass_only: bool) -> set[int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--called", required=True, type=Path)
-    ap.add_argument("--truth", required=True, type=Path)
+    ap.add_argument("--truth", required=True, type=Path, nargs="+",
+                    help="one file, or several to union -- a joint cohort should"
+                         " carry the variants of every sample that went into it")
     ap.add_argument("--min-recall", type=float, default=0.90)
     ap.add_argument("--min-precision", type=float, default=0.80)
     ap.add_argument("--label", default="smoke")
@@ -71,12 +73,14 @@ def main() -> int:
                     help="count filtered records too (default: PASS/. only)")
     args = ap.parse_args()
 
-    for p in (args.called, args.truth):
+    for p in (args.called, *args.truth):
         if not p.is_file():
             print(f"check-calls: {p} not found", file=sys.stderr)
             return 2
 
-    truth = read_vcf(args.truth, pass_only=False)
+    truth: set[int] = set()
+    for p in args.truth:
+        truth |= read_vcf(p, pass_only=False)
     called = read_vcf(args.called, pass_only=not args.all_records)
     if not truth:
         print("check-calls: truth set is empty, nothing to check", file=sys.stderr)
