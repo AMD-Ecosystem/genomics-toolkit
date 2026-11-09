@@ -434,6 +434,8 @@ def cmd_components(args: argparse.Namespace) -> int:
                 print(f"  installed via  {src.get('build', 'base image')}")
                 if src.get("prebuilt_image"):
                     print(f"  image     {src['prebuilt_image']}  (runs from its own container)")
+                elif src.get("from_image"):
+                    print(f"  from      {src['from_image']}  (binary copied into this image)")
             print(f"  provides  {', '.join(c['provides'])}")
             print(f"  docs      {c['docs']}")
             if c.get("note"):
@@ -553,6 +555,15 @@ def cmd_image(args: argparse.Namespace) -> int:
                 if build_component(name, spec, arch, args, reg) != 0:
                     return 1
             build += ["--build-arg", f"{name.upper()}_IMAGE={ctag}"]
+
+    # Components installed from an upstream image rather than built here. Passing
+    # the tag makes the registry the single source of truth; the Dockerfile ARG
+    # default would otherwise be the thing that actually decides, and bumping
+    # the registry would silently do nothing.
+    for name, spec in reg["components"].items():
+        frm = spec.get("source", {}).get("from_image")
+        if frm:
+            build += ["--build-arg", f"{name.upper()}_IMAGE={frm}"]
 
     if args.no_cache:
         build += ["--no-cache"]

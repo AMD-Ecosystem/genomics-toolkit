@@ -60,6 +60,7 @@ ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
 ARG CLAIR3_IMAGE=genomics-toolkit-component/clair3:gfx942_gfx950
 ARG DEEPVARIANT_IMAGE=genomics-toolkit-component/deepvariant:gfx942_gfx950
+ARG GLNEXUS_IMAGE=ghcr.io/dnanexus-rnd/glnexus:v1.4.1
 # minimap2 compiles against the ROCm the venv already carries (rocm[devel]
 # ships hipcc and the HIP cmake package), so the image ends up with exactly one
 # ROCm instead of a system /opt/rocm from a different release.
@@ -106,6 +107,7 @@ ENV PATH=/opt/minimap2/bin:${PATH} \
 # never pulls these.
 FROM ${CLAIR3_IMAGE}      AS src-clair3
 FROM ${DEEPVARIANT_IMAGE} AS src-deepvariant
+FROM ${GLNEXUS_IMAGE}     AS src-glnexus
 
 # ---------------------------------------------------------------- integration
 FROM ${BASE_IMAGE} AS integration
@@ -170,13 +172,19 @@ ARG GFX_ARCH="gfx942;gfx950"
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libdrm2 libdrm-amdgpu1 libnuma1 libelf1 zlib1g \
         libgomp1 libbz2-1.0 liblzma5 libcurl4 libssl3 libdeflate0 \
-        g++ \
+        g++ libjemalloc2 \
     && rm -rf /var/lib/apt/lists/*
 
 # COPY --from brings files but NOT the apt packages the source image installed.
 # libgomp1 (torch), g++ (MIOpen JIT-compiles kernels at runtime) and the htslib
 # runtime libs all come from Clair3's own Dockerfile and must be re-declared.
 COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
+
+# GLnexus is one self-contained binary over glibc, so it travels; its own image
+# warns when jemalloc is absent, hence libjemalloc2 above. hap.py deliberately
+# does NOT travel: it is the tool that judges our output, so it keeps running
+# from its upstream image (and it is Python 2.7 on 18.04, which 24.04 cannot host).
+COPY --from=src-glnexus /usr/local/bin/glnexus_cli /usr/local/bin/glnexus_cli
 
 # No /opt/rocm here: minimap2 is RPATH'd to the ROCm inside the venv that lr and
 # full each lay down, which is the same one PyTorch and TensorFlow use.

@@ -50,6 +50,12 @@ process GLNEXUS_JOINT {
     # task directory is reused on retry.
     rm -rf ./GLnexus.DB
 
+    # Scoped to this process: a global preload would also land on torch and TF.
+    # Under -profile native the host may have no libjemalloc2, in which case this
+    # is a no-op and GLnexus falls back to the system allocator with a warning.
+    JE=\$(ls /usr/lib/*/libjemalloc.so.2 2>/dev/null | head -1)
+    [ -n "\$JE" ] && export LD_PRELOAD="\$JE\${LD_PRELOAD:+:\$LD_PRELOAD}"
+
     glnexus_cli \\
         --config ${config} \\
         --threads ${task.cpus} \\

@@ -31,6 +31,13 @@ JDK_VERSION  ?= 17
 NXF_VER      ?= 26.10.3
 export NXF_VER
 
+# The CLI needs 3.10+ for `X | None` annotations.
+PYTHON       ?= python3
+
+# hap.py is the one component not in the image, so its tag lives in the registry
+# rather than being repeated wherever a target needs it.
+HAPPY_IMAGE  ?= $(shell $(PYTHON) -c "import json;print(json.load(open('components/registry.json'))['components']['happy']['source']['prebuilt_image'])")
+
 ARCH         ?= $(shell python3 -c "import json;print(json.load(open('components/registry.json'))['default_arch'])")
 PROFILE      ?= docker,local
 export NXF_HOME := $(TOOLS)/nxf
@@ -82,6 +89,34 @@ lint: tools ## parse-check every Nextflow script, helper and the registry
 .PHONY: stub
 stub: tools testdata ## run the full DAG with stub tasks (no containers, no GPU)
 	$(NEXTFLOW) run . -profile test,native --pipeline germline_lr -stub-run -ansi-log false
+
+.PHONY: test
+test: test-cli test-bin test-lib ## unit-test the CLI, bin/ and the lib/ helpers (no containers, no GPU)
+
+.PHONY: test-cli
+test-cli: ## unit-test the python CLI helpers
+	@$(PYTHON) -m unittest discover -s tests/unit -q
+
+.PHONY: test-bin
+test-bin: ## unit-test bin/gpu-exec (no GPU: the topology is faked)
+	@bash tests/unit/test_gpu_exec.sh
+
+# Nextflow stages bin/ into every task container, so these scripts have to work
+# on each base image the pipeline runs on -- not just on the host's bash.
+.PHONY: test-bin-images
+test-bin-images: ## run the bin/ tests inside every runtime base image
+	@for img in $$(./genomics-toolkit image ref --target full) $(HAPPY_IMAGE); do \
+	   printf '%s: ' "$$img"; \
+	   out=$$(docker run --rm -v "$(ROOT):/w:ro" -w /w --entrypoint bash "$$img" \
+	          tests/unit/test_gpu_exec.sh 2>&1) || { echo FAILED; echo "$$out" | tail -5; exit 1; }; \
+	   echo "$$out" | tail -1; \
+	 done
+
+.PHONY: test-lib
+test-lib: tools ## unit-test the Groovy helpers in lib/
+	@out=$$($(NEXTFLOW) run tests/unit/lib_tests.nf -lib lib -ansi-log false 2>&1); st=$$?; \
+	 echo "$$out" | grep -E "unit-results:|FAIL |ERROR ~" || echo "$$out" | tail -5; \
+	 exit $$st
 
 .PHONY: smoke
 smoke: tools testdata ## run the long-read lane end to end on the synthetic data

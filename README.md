@@ -3,7 +3,7 @@
 A **self-contained container** for GPU-accelerated genomics on **AMD Instinct**
 (ROCm).
 
-One image. Every component installed. Use a tool on its own, or run an
+One image carries the whole pipeline. Use a tool on its own, or run an
 integrated pipeline over the same binaries:
 
 ```bash
@@ -49,12 +49,16 @@ still goes through `germline-lr` / `germline-sr`.
 | `minimap2` | [AMD-Ecosystem/minimap2](https://github.com/AMD-Ecosystem/minimap2) | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
 | `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `main` | long-read caller (PyTorch-ROCm) |
 | `deepvariant` | [AMD-Ecosystem/deepvariant](https://github.com/AMD-Ecosystem/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
+| `glnexus` | [dnanexus-rnd/GLnexus](https://github.com/dnanexus-rnd/GLnexus) `v1.4.1` | joint genotyping of per-sample gVCFs |
 | `samtools` | distro package | BAM staging |
 | Nextflow + pipelines | this repo | the integration layer |
 
-`hap.py` (the accuracy gate) deliberately runs from its **own** upstream
-container, not this image: concordance numbers produced on vendor-assembled
-tooling are not credible.
+One component is deliberately **not** in the image. `hap.py` is the accuracy
+gate -- the tool that judges our output -- so it keeps running from its own
+upstream container: concordance numbers produced on vendor-assembled tooling
+are not credible. It is also Python 2.7 on Ubuntu 18.04, which 24.04 cannot
+host. So the pipeline pulls exactly two artefacts: this image, and the
+validator.
 
 > **Clair3 tracks upstream mainline.** The AMD/ROCm enablement was merged into
 > `HKU-BAL/Clair3` main, so there is no fork — and no release tag carrying it

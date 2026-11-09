@@ -1,6 +1,6 @@
 {
   "_license": "MIT License. Copyright (c) 2026 Advanced Micro Devices, Inc. All rights reserved. See LICENSE.txt.",
-  "schema": 4,
+  "schema": 5,
   "_comment": [
     "genomics-toolkit ships as ONE self-contained container with every component installed.",
     "",
@@ -19,17 +19,24 @@
     "the commit this repo's benchmark numbers were measured against. Pin these to",
     "commit SHAs before cutting a release.",
     "",
-    "Two build strategies, chosen per component:",
+    "Three install strategies, chosen per component:",
     "  build=dockerfile  the component ships its own Dockerfile and owns its",
     "                    runtime (big ML stacks: Clair3/PyTorch, DeepVariant/TF).",
     "                    We build that image and COPY --from it.",
     "  build=cmake|make  plain C/C++ tools compiled in a builder stage here.",
+    "  build=prebuilt-binary  a self-contained upstream binary copied out of",
+    "                    `source.from_image` into our image. No build step, but",
+    "                    it still lands on our PATH instead of staying behind in",
+    "                    a container of its own (GLnexus).",
     "",
     "Clair3 uses UPSTREAM HKU-BAL/Clair3 main: the AMD/ROCm enablement is merged",
     "there, so no fork is needed.",
     "",
-    "Set `prebuilt_image` on a component to skip building it and pull a published",
-    "image instead."
+    "Set `prebuilt_image` to skip building a component and run it from a published",
+    "image instead. That component then stays OUT of our image, which is what keeps",
+    "the hap.py accuracy gate independent of anything we assemble. It is not the",
+    "same as `source.from_image`, which only records where a prebuilt-binary",
+    "component was copied FROM -- that one ships inside."
   ],
   "supported_archs": [
     "gfx942",
@@ -205,10 +212,10 @@
       "verify": "glnexus_cli --help 2>&1 | head -1",
       "standalone": "glnexus_cli --config DeepVariant_unfiltered a.g.vcf.gz b.g.vcf.gz > cohort.bcf",
       "docs": "https://github.com/dnanexus-rnd/GLnexus",
-      "note": "Runs from its own published image; the joint caller is a separate concern from the per-sample callers and does not belong in the GPU image.",
+      "note": "One self-contained binary over glibc, so it is installed in the image rather than pulled as a separate artefact. The GLNEXUS_JOINT process preloads jemalloc, which GLnexus warns about when absent; the preload is scoped to that process so it does not land on torch or TensorFlow.",
       "source": {
-        "build": "prebuilt",
-        "prebuilt_image": "ghcr.io/dnanexus-rnd/glnexus:v1.4.1"
+        "build": "prebuilt-binary",
+        "from_image": "ghcr.io/dnanexus-rnd/glnexus:v1.4.1"
       }
     }
   },
