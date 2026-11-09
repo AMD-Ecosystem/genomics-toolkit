@@ -42,7 +42,11 @@ set -euo pipefail
 
 PLATFORM="${1:-ilmn}"
 OUT="${2:-$(cd "$(dirname "$0")" && pwd)/data-${PLATFORM}}"
-IMAGE="${GENOMICS_TOOLKIT_IMAGE:-rocm/genomics-toolkit:0.1.0-rocm10.0}"
+# Asking the CLI rather than hardcoding a tag: a literal default here went stale
+# at the 0.1.0 -> 26.11 bump and only kept working on machines where the old
+# image happened to still be lying around.
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+IMAGE="${GENOMICS_TOOLKIT_IMAGE:-$("${ROOT}/genomics-toolkit" image ref --target full)}"
 
 case "${PLATFORM}" in
     ilmn|ont|hifi) ;;
