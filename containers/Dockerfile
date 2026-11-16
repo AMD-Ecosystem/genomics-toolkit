@@ -56,9 +56,10 @@
 #   full         + minimap2 + Clair3 + DeepVariant  -> both lanes, assembled on
 #                plain Ubuntu by copying the components out of their images.
 #   unified      the same contents, assembled on DeepVariant's image instead of
-#                copying from it. One venv rather than two copies of one; this
-#                is what CI builds, with BASE_IMAGE resolved from the
-#                deepvariant ci_package.
+#                copying from it, with minimap2 installed from its published
+#                .deb instead of compiled. One venv rather than two copies of
+#                one, and no source checkout needed; this is what CI builds,
+#                with BASE_IMAGE resolved from the deepvariant ci_package.
 
 ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
@@ -182,7 +183,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # COPY --from brings files but NOT the apt packages the source image installed.
 # libgomp1 (torch), g++ (MIOpen JIT-compiles kernels at runtime) and the htslib
 # runtime libs all come from Clair3's own Dockerfile and must be re-declared.
-COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
+#
+# minimap2 is NOT here: `full` compiles it from source and copies it in, while
+# `unified` installs the published .deb from the apt repo its base image carries.
+# Keeping it out of the shared stage is what lets `unified` avoid needing the
+# source checkout at all.
 
 # GLnexus is one self-contained binary over glibc, so it travels; its own image
 # warns when jemalloc is absent, hence libjemalloc2 above. hap.py deliberately
@@ -209,6 +214,9 @@ RUN mkdir -p /tmp/miopen && chmod 1777 /tmp/miopen
 # and /opt/models carry Clair3's as well. One venv, laid down once.
 FROM components AS full
 ARG GFX_ARCH="gfx942;gfx950"
+
+# Compiled by the build-minimap2 stage above, against this image's own venv ROCm.
+COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
 
 COPY --from=src-deepvariant /opt/venv           /opt/venv
 COPY --from=src-deepvariant /opt/bin            /opt/bin
@@ -290,6 +298,28 @@ ARG GFX_ARCH="gfx942;gfx950"
 # The base's venv is already laid out; this only teaches the loader where its
 # ROCm lives, which `full` needs too.
 RUN venv-ldconfig
+
+# minimap2 arrives as the published .deb rather than being compiled here: the
+# pipeline lists it as a ci_package, so the base image carries an apt source
+# pointing at its Nexus repo. That is why this target needs no minimap2
+# checkout, and why the image never runs a compiler.
+#
+# The package Depends on amdrocm-runtime10.1, so apt will pull a system ROCm
+# alongside the one already inside the venv. Both end up present; the venv copy
+# is the one everything is linked against (venv-ldconfig above puts it in the
+# loader cache first). Worth watching if the image grows unexpectedly.
+ARG MINIMAP2_PACKAGE=amd-minimap2
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends "${MINIMAP2_PACKAGE}" \
+        || { echo "unified: '${MINIMAP2_PACKAGE}' not installable -- the base image"; \
+             echo "         must carry the minimap2 apt source (ci_packages entry)."; \
+             apt-cache policy "${MINIMAP2_PACKAGE}" || true; exit 1; }; \
+    rm -rf /var/lib/apt/lists/*; \
+    minimap2 --version
+
+# The .deb installs under /usr, not /opt/minimap2, so the GPU config moves too.
+ENV MINIMAP2_GPU_CFG=/usr/share/minimap2/configs/gpu_config.json
 
 # Fail loudly if BASE_IMAGE was not in fact a DeepVariant image: without it this
 # target would silently produce something that cannot call a variant.
