@@ -32,6 +32,10 @@
 # and a RUNPATH miss falls through to the loader cache, so pointing ldconfig at
 # core makes the binary work without patching its RUNPATH.
 #
+# TensorFlow dlopens librccl and the sysdeps libs, which live in sibling trees
+# rather than in core, so those are registered too when present. Without them a
+# plain `import tensorflow` fails even though the libraries are in the image.
+#
 # This is only safe because every component now shares one ROCm; with two
 # versions present a global entry would shadow one of them.
 set -euo pipefail
@@ -44,7 +48,13 @@ if [[ ! -e "${libdir}/libamdhip64.so.7" ]]; then
     exit 1
 fi
 
-printf '%s\n' "${libdir}" > /etc/ld.so.conf.d/rocm-venv.conf
+# A Clair3-only venv carries core but not the libraries tree, so these are optional.
+dirs=("${libdir}")
+for extra in "${libdir}/rocm_sysdeps/lib" "${purelib}/_rocm_sdk_libraries/lib"; do
+    [[ -d "${extra}" ]] && dirs+=("${extra}")
+done
+
+printf '%s\n' "${dirs[@]}" > /etc/ld.so.conf.d/rocm-venv.conf
 ldconfig
 
 if ! ldconfig -p | grep -q 'libamdhip64\.so'; then
@@ -52,4 +62,4 @@ if ! ldconfig -p | grep -q 'libamdhip64\.so'; then
     exit 1
 fi
 
-echo "venv-ldconfig: registered ${libdir}"
+echo "venv-ldconfig: registered ${dirs[*]}"
