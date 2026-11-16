@@ -53,7 +53,12 @@
 # Targets:
 #   integration  base + samtools + Nextflow + pipelines. No submodules or
 #                component images needed; what CI builds on every PR.
-#   full         + minimap2 + Clair3 + DeepVariant  -> both lanes
+#   full         + minimap2 + Clair3 + DeepVariant  -> both lanes, assembled on
+#                plain Ubuntu by copying the components out of their images.
+#   unified      the same contents, assembled on DeepVariant's image instead of
+#                copying from it. One venv rather than two copies of one; this
+#                is what CI builds, with BASE_IMAGE resolved from the
+#                deepvariant ci_package.
 
 ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
@@ -265,3 +270,58 @@ ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt
 RUN genomics-toolkit components verify
 
 LABEL genomics-toolkit.target="full"
+
+# -------------------------------------------------------------------- unified
+# Same image as `full`, assembled the other way round: for CI, where BASE_IMAGE
+# is DeepVariant's published image instead of plain Ubuntu. Everything `full`
+# copies out of src-deepvariant is then already in the base, so this target adds
+# only the integration layer and minimap2.
+#
+# That is not just shorter, it is smaller: `full` writes a second 15GB copy of
+# /opt/venv into a fresh layer, whereas here the venv is inherited and shared
+# with the base image. One venv on disk, one in the registry.
+#
+# The guards `full` runs after its COPYs are not repeated: venv-dedup-metadata
+# fixes duplicate dist-info left by installing DeepVariant over Clair3, and the
+# model-merge check covers that same COPY. Both already happened in the base.
+FROM components AS unified
+ARG GFX_ARCH="gfx942;gfx950"
+
+# The base's venv is already laid out; this only teaches the loader where its
+# ROCm lives, which `full` needs too.
+RUN venv-ldconfig
+
+# Fail loudly if BASE_IMAGE was not in fact a DeepVariant image: without it this
+# target would silently produce something that cannot call a variant.
+RUN set -eux; \
+    for d in /opt/venv /opt/bin /opt/deepvariant /opt/models; do \
+        [ -d "${d}" ] || { echo "unified: ${d} missing -- BASE_IMAGE must be a DeepVariant image"; exit 1; }; \
+    done; \
+    for m in ont hifi ilmn wgs wes pacbio ont_r104; do \
+        [ -d "/opt/models/${m}" ] || { echo "unified: model '${m}' missing from the base image"; exit 1; }; \
+    done
+
+# Identical to the wrappers `full` writes: TensorFlow dlopens the ROCm SDK and
+# the bazel py_binary zips rewrite sys.path, so each entrypoint gets its env
+# scoped per-process rather than exported image-wide.
+RUN set -eux; \
+    mkdir -p /opt/deepvariant/wrappers; \
+    dvpy="$(/opt/venv/bin/python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
+    for t in run_deepvariant make_examples call_variants postprocess_variants \
+             vcf_stats_report show_examples; do \
+        [ -e "/opt/deepvariant/bin/${t}" ] || continue; \
+        { echo '#!/bin/bash'; \
+          echo "export PYTHONPATH=${dvpy}\${PYTHONPATH:+:\$PYTHONPATH}"; \
+          echo "export LD_LIBRARY_PATH=${dvpy}/_rocm_sdk_core/lib:${dvpy}/_rocm_sdk_core/lib/rocm_sysdeps/lib:${dvpy}/_rocm_sdk_libraries/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"; \
+          echo 'export PATH=/opt/deepvariant/htslib/bin:$PATH'; \
+          echo "exec /opt/deepvariant/bin/${t} \"\$@\""; \
+        } > "/opt/deepvariant/wrappers/${t}"; \
+        chmod +x "/opt/deepvariant/wrappers/${t}"; \
+    done; \
+    ls /opt/deepvariant/wrappers
+
+ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+RUN genomics-toolkit components verify
+
+LABEL genomics-toolkit.target="unified"
