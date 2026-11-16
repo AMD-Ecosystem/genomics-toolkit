@@ -70,6 +70,14 @@ ARG GLNEXUS_IMAGE=ghcr.io/dnanexus-rnd/glnexus:v1.4.1
 # ships hipcc and the HIP cmake package), so the image ends up with exactly one
 # ROCm instead of a system /opt/rocm from a different release.
 ARG BUILDER_IMAGE=${CLAIR3_IMAGE}
+# Clair3 gained an upstream ROCm Dockerfile in v2.0.5 (HKU-BAL/Clair3#480), so
+# `unified` builds that release from source rather than consuming a component
+# image. Bioconda is not an option: its only build is py3.11 and pulls
+# pytorch-cpu, which neither shares DeepVariant's 3.12 nor reaches the GPU.
+ARG CLAIR3_VERSION=2.0.5
+ARG TORCH_VERSION=2.13
+ARG ROCM_INDEX_URL=https://stable.repo.amd.com/rocm/whl-next/
+ARG PYPY_BUILD=pypy3.11-v7.3.20-linux64
 
 # ------------------------------------------------------------- build minimap2
 FROM ${BUILDER_IMAGE} AS build-minimap2
@@ -107,6 +115,47 @@ RUN ROCM_PATH="$(rocm-sdk path --root)" \
 # on PATH so this stage is also usable as a standalone minimap2 image
 ENV PATH=/opt/minimap2/bin:${PATH} \
     MINIMAP2_GPU_CFG=/opt/minimap2/share/minimap2/configs/gpu_config.json
+
+# --------------------------------------------------------------- build clair3
+# Follows upstream's Dockerfile.amd, with one change: it builds against this
+# image's own interpreter instead of creating a venv, so `unified` can drop the
+# result into the base image's dist-packages and keep a single Python env.
+# Only the built tree travels; the toolchain stays in this stage.
+FROM ${BASE_IMAGE} AS build-clair3
+ARG CLAIR3_VERSION
+ARG PYPY_BUILD
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl wget bzip2 xz-utils \
+        build-essential autoconf automake libboost-graph-dev \
+        zlib1g-dev libbz2-dev liblzma-dev libcurl4-openssl-dev libssl-dev libdeflate-dev \
+        python3 python3-dev python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/bin
+RUN curl -fsSL "https://github.com/HKU-BAL/Clair3/archive/refs/tags/v${CLAIR3_VERSION}.tar.gz" \
+        | tar -xz --strip-components=1 \
+    && test -f run_clair3.sh
+
+# build.py drives cffi, which needs setuptools; 3.12 images no longer ship it.
+RUN python3 -m pip install --no-cache-dir --break-system-packages cffi setuptools wheel
+
+# PREFIX only feeds -I/-L/-rpath; htslib itself is built in-tree and linked
+# statically into libclair3.so, which is why the sources can be dropped after.
+RUN make PREFIX=/usr PYTHON=python3 \
+    && cd /opt/bin/preprocess/realign \
+    && g++ -std=c++14 -O1 -shared -fPIC -o realigner ssw_cpp.cpp ssw.c realigner.cpp \
+    && g++ -std=c++11 -shared -fPIC -o debruijn_graph -O3 debruijn_graph.cpp \
+    && rm -rf /opt/bin/samtools-* /opt/bin/longphase-* \
+    && test -f /opt/bin/libclair3.so
+
+# Clair3 runs its pileup/full-alignment scripts under pypy, not CPython.
+RUN cd /opt/bin \
+    && wget -q "https://downloads.python.org/pypy/${PYPY_BUILD}.tar.bz2" \
+    && tar -xjf "${PYPY_BUILD}.tar.bz2" \
+    && rm "${PYPY_BUILD}.tar.bz2" \
+    && "/opt/bin/${PYPY_BUILD}/bin/pypy3" -m ensurepip \
+    && "/opt/bin/${PYPY_BUILD}/bin/pypy3" -m pip install --no-cache-dir mpmath==1.2.1
 
 # BuildKit prunes stages the target does not depend on, so `--target integration`
 # never pulls these. Clair3 is not a source stage of its own: DeepVariant's image
@@ -294,9 +343,30 @@ LABEL genomics-toolkit.target="full"
 # model-merge check covers that same COPY. Both already happened in the base.
 FROM components AS unified
 ARG GFX_ARCH="gfx942;gfx950"
+ARG ROCM_VERSION
+ARG TORCH_VERSION
+ARG ROCM_INDEX_URL
+ARG PYPY_BUILD
 
-# The base's venv is already laid out; this only teaches the loader where its
-# ROCm lives, which `full` needs too.
+# Clair3 is absent from the base: DeepVariant's published image is built on
+# plain Ubuntu, not on Clair3's, so it brings TensorFlow-ROCm but no PyTorch.
+# Install torch into the base's own dist-packages rather than a second venv --
+# that is what keeps this a single Python environment. The device extras pull
+# the per-architecture code objects; a bare `torch==` ships none, and every
+# launch then falls back to CPU. rocm is pinned to the series the base already
+# carries so pip reuses that SDK instead of unpacking a second copy.
+RUN set -eux; \
+    gfx_extras="$(echo "${GFX_ARCH}" | tr ',;' '\n\n' | sed '/^$/d; s/^/device-/' | paste -sd, -)"; \
+    python3 -m pip install --no-cache-dir --break-system-packages \
+        --index-url "${ROCM_INDEX_URL}" \
+        "rocm[libraries,devel,${gfx_extras}]==${ROCM_VERSION}.*" \
+        "torch[${gfx_extras}]==${TORCH_VERSION}.*"; \
+    python3 -m pip install --no-cache-dir --break-system-packages \
+        numpy h5py hdf5plugin numexpr tqdm cffi torchmetrics whatshap; \
+    python3 -c 'import importlib.metadata as m; [print(d, m.version(d)) for d in ("rocm", "torch", "tensorflow")]'
+
+# Must follow the install above: torch brings _rocm_sdk_libraries with it, and
+# the loader cache has to cover that too.
 RUN venv-ldconfig
 
 # minimap2 arrives as the published .deb rather than being compiled here: the
@@ -321,36 +391,79 @@ RUN set -eux; \
 # The .deb installs under /usr, not /opt/minimap2, so the GPU config moves too.
 ENV MINIMAP2_GPU_CFG=/usr/share/minimap2/configs/gpu_config.json
 
-# Fail loudly if BASE_IMAGE was not in fact a DeepVariant image: without it this
-# target would silently produce something that cannot call a variant.
+# Built in build-clair3 against this same base, so the cffi extension matches
+# the interpreter it is being dropped next to.
+COPY --from=build-clair3 /opt/bin /opt/bin
 RUN set -eux; \
-    for d in /opt/venv /opt/bin /opt/deepvariant /opt/models; do \
+    ln -sf "/opt/bin/${PYPY_BUILD}/bin/pypy3" /usr/local/bin/pypy3; \
+    ln -sf "/opt/bin/${PYPY_BUILD}/bin/pypy3" /usr/local/bin/pypy; \
+    pypy3 --version
+
+# Clair3's models land in the same /opt/models DeepVariant uses. The two name
+# sets are disjoint, so they merge; the guard below fails the build if that ever
+# stops being true rather than letting one silently shadow the other.
+ARG CLAIR3_MODELS_URL=https://www.bio8.cs.hku.hk/clair3/clair3_models_pytorch/
+ARG CLAIR3_RERIO_MODELS_URL=https://www.bio8.cs.hku.hk/clair3/clair3_models_rerio_pytorch/
+ARG CLAIR3_BUNDLED_RERIO_MODELS="r1041_e82_400bps_sup_v520 r1041_e82_400bps_hac_v520 r1041_e82_400bps_hac_v600"
+RUN set -eux; \
+    mkdir -p /opt/models /tmp/clair3-models; \
+    wget -r -np -nH --cut-dirs=2 -R "index.html*" -P /tmp/clair3-models "${CLAIR3_MODELS_URL%/}/"; \
+    if [ -d /tmp/clair3-models/clair3_models_pytorch ]; then \
+        cp -a /tmp/clair3-models/clair3_models_pytorch/. /opt/models/; \
+    else \
+        cp -a /tmp/clair3-models/. /opt/models/; \
+    fi; \
+    rm -rf /tmp/clair3-models; \
+    for m in ${CLAIR3_BUNDLED_RERIO_MODELS}; do \
+        rm -rf "/opt/models/${m}"; mkdir -p "/opt/models/${m}"; \
+        wget -r -np -nd -R "index.html*" -P "/opt/models/${m}" "${CLAIR3_RERIO_MODELS_URL%/}/${m}/"; \
+        test -f "/opt/models/${m}/pileup.pt" -a -f "/opt/models/${m}/full_alignment.pt"; \
+    done
+
+# Fail loudly if BASE_IMAGE was not in fact a DeepVariant image: without it this
+# target would silently produce something that cannot call a variant. The venv
+# is deliberately not checked -- upstream installs into dist-packages, and this
+# target follows that layout.
+RUN set -eux; \
+    for d in /opt/bin /opt/deepvariant /opt/models; do \
         [ -d "${d}" ] || { echo "unified: ${d} missing -- BASE_IMAGE must be a DeepVariant image"; exit 1; }; \
     done; \
-    for m in ont hifi ilmn wgs wes pacbio ont_r104; do \
-        [ -d "/opt/models/${m}" ] || { echo "unified: model '${m}' missing from the base image"; exit 1; }; \
+    python3 -c 'import tensorflow' >/dev/null \
+        || { echo "unified: TensorFlow missing -- BASE_IMAGE must be a DeepVariant image"; exit 1; }; \
+    for m in ont hifi ilmn; do \
+        [ -d "/opt/models/${m}" ] || { echo "unified: Clair3 model '${m}' lost in merge"; exit 1; }; \
+    done; \
+    for m in wgs wes pacbio ont_r104; do \
+        [ -d "/opt/models/${m}" ] || { echo "unified: DeepVariant model '${m}' missing from the base image"; exit 1; }; \
     done
 
 # Identical to the wrappers `full` writes: TensorFlow dlopens the ROCm SDK and
 # the bazel py_binary zips rewrite sys.path, so each entrypoint gets its env
-# scoped per-process rather than exported image-wide.
+# scoped per-process rather than exported image-wide. The htslib DeepVariant
+# shells out to sits under /opt/conda/envs/bio in its own image; `full` renames
+# it on the way in, so accept either.
 RUN set -eux; \
     mkdir -p /opt/deepvariant/wrappers; \
-    dvpy="$(/opt/venv/bin/python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
+    dvpy="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"; \
+    hts=""; \
+    for d in /opt/deepvariant/htslib /opt/conda/envs/bio; do \
+        if [ -d "${d}/bin" ]; then hts="${d}/bin"; break; fi; \
+    done; \
+    [ -n "${hts}" ] || { echo "unified: DeepVariant's htslib tools not found"; exit 1; }; \
     for t in run_deepvariant make_examples call_variants postprocess_variants \
              vcf_stats_report show_examples; do \
         [ -e "/opt/deepvariant/bin/${t}" ] || continue; \
         { echo '#!/bin/bash'; \
           echo "export PYTHONPATH=${dvpy}\${PYTHONPATH:+:\$PYTHONPATH}"; \
           echo "export LD_LIBRARY_PATH=${dvpy}/_rocm_sdk_core/lib:${dvpy}/_rocm_sdk_core/lib/rocm_sysdeps/lib:${dvpy}/_rocm_sdk_libraries/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"; \
-          echo 'export PATH=/opt/deepvariant/htslib/bin:$PATH'; \
+          echo "export PATH=${hts}:\$PATH"; \
           echo "exec /opt/deepvariant/bin/${t} \"\$@\""; \
         } > "/opt/deepvariant/wrappers/${t}"; \
         chmod +x "/opt/deepvariant/wrappers/${t}"; \
     done; \
     ls /opt/deepvariant/wrappers
 
-ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ENV PATH=/opt/genomics-toolkit/bin:/opt/bin:/opt/deepvariant/wrappers:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 RUN genomics-toolkit components verify
 
