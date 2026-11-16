@@ -513,9 +513,9 @@ def cmd_image(args: argparse.Namespace) -> int:
         return 0
 
     if args.action == "push":
-        # 'integration' and 'lr' exist so CI and the long-read lane need not wait
-        # on the slowest component. Publishing them would fragment the promise
-        # that one image contains everything.
+        # 'integration' exists so CI need not wait on the slowest component.
+        # Publishing it would fragment the promise that one image contains
+        # everything.
         if args.target != "full":
             sys.exit(f"genomics-toolkit: refusing to publish the '{args.target}' target; "
                      "only the complete image is published")
@@ -539,14 +539,12 @@ def cmd_image(args: argparse.Namespace) -> int:
     if getattr(args, "builder", None):
         build += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
 
-    if args.target in ("lr", "full"):
+    if args.target == "full":
         if not args.dry_run and ensure_sources(reg, os.environ.get("GENOMICS_TOOLKIT_SSH_KEY"),
                                                args.src_root, args.git_base) != 0:
             return 1
-        # the long-read lane does not need DeepVariant, which is a multi-hour
-        # Bazel build - don't make it a prerequisite for shipping that lane
-        needed = {"lr": ["clair3"], "full": ["clair3", "deepvariant"]}[args.target]
-        for name in needed:
+        # DeepVariant's image is built on Clair3's, so Clair3 has to exist first.
+        for name in ("clair3", "deepvariant"):
             spec = reg["components"][name]
             if spec.get("source", {}).get("build") != "dockerfile":
                 continue
@@ -818,7 +816,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("image", help="build / push / inspect the self-contained image")
     i.add_argument("action", choices=["build", "push", "ref", "shell"])
-    i.add_argument("--target", choices=["integration", "lr", "full"], default="full",
+    i.add_argument("--target", choices=["integration", "full"], default="full",
                    help="'integration' omits the component layers (no AMD images needed)")
     i.add_argument("--arch", help="GFX_ARCH, ';'-separated (e.g. 'gfx942;gfx950')")
     i.add_argument("--rocm", help="ROCm version; CI passes this per stream")

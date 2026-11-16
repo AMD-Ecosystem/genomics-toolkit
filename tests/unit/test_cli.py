@@ -242,13 +242,33 @@ class BuildArgWiring(unittest.TestCase):
             with self.subTest(component=n):
                 self.assertRegex(self.DOCKERFILE, rf"(?m)^ARG {n.upper()}_IMAGE\b")
 
+    def args_deciding_a_from(self):
+        """ARG names that decide a FROM, directly or via another ARG's default.
+
+        `ARG BUILDER_IMAGE=${CLAIR3_IMAGE}` over `FROM ${BUILDER_IMAGE}` is a
+        real seam: --build-arg CLAIR3_IMAGE still changes the image pulled.
+        """
+        reaching = set(re.findall(r"(?m)^FROM \$\{([A-Z0-9_]+)\}", self.DOCKERFILE))
+        aliases = re.findall(r"(?m)^ARG ([A-Z0-9_]+)=\$\{([A-Z0-9_]+)\}", self.DOCKERFILE)
+        changed = True
+        while changed:
+            changed = False
+            for name, source in aliases:
+                if name in reaching and source not in reaching:
+                    reaching.add(source)
+                    changed = True
+        return reaching
+
     def test_the_arg_is_consumed_by_a_from(self):
         """Declaring it is not enough. Hardcode the FROM and the ARG is still
         declared, the build-arg still accepted, and nothing uses it -- which is
         the exact symptom this guards against."""
+        reaching = self.args_deciding_a_from()
         for n in self.image_arg_components():
             with self.subTest(component=n):
-                self.assertRegex(self.DOCKERFILE, rf"(?m)^FROM \$\{{{n.upper()}_IMAGE\}}")
+                self.assertIn(f"{n.upper()}_IMAGE", reaching,
+                              f"{n.upper()}_IMAGE decides no FROM, so the registry "
+                              f"tag for '{n}' is silently ignored")
 
     def test_no_image_arg_is_left_dangling(self):
         """The reverse direction: an ARG *_IMAGE nobody references is dead weight

@@ -53,8 +53,7 @@
 # Targets:
 #   integration  base + samtools + Nextflow + pipelines. No submodules or
 #                component images needed; what CI builds on every PR.
-#   lr           + minimap2 + Clair3  -> the long-read lane, end to end
-#   full         + DeepVariant        -> both lanes
+#   full         + minimap2 + Clair3 + DeepVariant  -> both lanes
 
 ARG ROCM_VERSION=10.0
 ARG BASE_IMAGE=ubuntu:24.04
@@ -104,8 +103,8 @@ ENV PATH=/opt/minimap2/bin:${PATH} \
     MINIMAP2_GPU_CFG=/opt/minimap2/share/minimap2/configs/gpu_config.json
 
 # BuildKit prunes stages the target does not depend on, so `--target integration`
-# never pulls these.
-FROM ${CLAIR3_IMAGE}      AS src-clair3
+# never pulls these. Clair3 is not a source stage of its own: DeepVariant's image
+# is built on it, so its venv, binaries and models arrive with src-deepvariant.
 FROM ${DEEPVARIANT_IMAGE} AS src-deepvariant
 FROM ${GLNEXUS_IMAGE}     AS src-glnexus
 
@@ -163,9 +162,9 @@ ENTRYPOINT []
 CMD ["/bin/bash"]
 
 # --------------------------------------------------- shared component runtime
-# Everything both lanes need, and nothing that differs between them. The venv
-# is deliberately NOT here: lr and full each lay down their own, and stacking
-# one over the other would leave the superseded copy in a lower layer.
+# The OS-level runtime the components need. The venv is deliberately NOT here:
+# `full` lays it down in a single layer, and stacking one venv over another
+# would leave the superseded copy behind in a lower layer.
 FROM integration AS components
 ARG GFX_ARCH="gfx942;gfx950"
 
@@ -186,8 +185,8 @@ COPY --from=build-minimap2 /opt/minimap2 /opt/minimap2
 # from its upstream image (and it is Python 2.7 on 18.04, which 24.04 cannot host).
 COPY --from=src-glnexus /usr/local/bin/glnexus_cli /usr/local/bin/glnexus_cli
 
-# No /opt/rocm here: minimap2 is RPATH'd to the ROCm inside the venv that lr and
-# full each lay down, which is the same one PyTorch and TensorFlow use.
+# No /opt/rocm here: minimap2 is RPATH'd to the ROCm inside the venv that `full`
+# lays down, which is the same one PyTorch and TensorFlow use.
 
 ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     CLAIR3_PATH=/opt/bin \
@@ -199,25 +198,10 @@ ENV PATH=/opt/genomics-toolkit/bin:/opt/minimap2/bin:/opt/venv/bin:/opt/bin:/usr
 # must be writable even when the image runs read-only or as a non-root user.
 RUN mkdir -p /tmp/miopen && chmod 1777 /tmp/miopen
 
-# ------------------------------------------------------------- long-read lane
-FROM components AS lr
-
-# Clair3's venv carries PyTorch-ROCm; the long-read lane needs nothing else.
-COPY --from=src-clair3 /opt/venv   /opt/venv
-COPY --from=src-clair3 /opt/bin    /opt/bin
-COPY --from=src-clair3 /opt/models /opt/models
-
-RUN venv-ldconfig
-
-RUN genomics-toolkit components verify minimap2 clair3 samtools
-
-LABEL genomics-toolkit.target="lr"
-
 # ----------------------------------------------------------------------- full
-# Built on `components`, NOT on `lr`: src-deepvariant is itself built on top of
-# the Clair3 image, so its venv already holds PyTorch-ROCm and TensorFlow-ROCm
-# over a single ROCm SDK. Layering it over lr's venv instead would leave the
-# superseded 12GB copy behind in a lower layer.
+# src-deepvariant is itself built on top of the Clair3 image, so its venv already
+# holds PyTorch-ROCm and TensorFlow-ROCm over a single ROCm SDK, and its /opt/bin
+# and /opt/models carry Clair3's as well. One venv, laid down once.
 FROM components AS full
 ARG GFX_ARCH="gfx942;gfx950"
 
