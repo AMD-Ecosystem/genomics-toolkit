@@ -208,7 +208,14 @@ ARG GFX_ARCH="gfx942;gfx950"
 COPY --from=src-deepvariant /opt/venv           /opt/venv
 COPY --from=src-deepvariant /opt/bin            /opt/bin
 COPY --from=src-deepvariant /opt/deepvariant    /opt/deepvariant
-COPY --from=src-deepvariant /opt/conda/envs/bio /opt/conda/envs/bio
+
+# DeepVariant pins its own samtools/bcftools 1.15 and shells out to them. Its
+# image parks these under /opt/conda/envs/bio, which reads like a conda env but
+# holds no interpreter and no conda-meta -- only bin/ and lib/ were copied out of
+# the builder. Renaming it here says what it is and whose it is; the binaries are
+# RPATH'd to $ORIGIN/../lib, so they relocate as long as bin/ and lib/ stay
+# siblings. Note this is NOT the image's samtools: /usr/bin/samtools is 1.19.
+COPY --from=src-deepvariant /opt/conda/envs/bio /opt/deepvariant/htslib
 
 # Both components hardcode /opt/models, and run_deepvariant.py maps model_type to
 # /opt/models/<type> with no override. The two model-name sets are disjoint, so
@@ -246,7 +253,7 @@ RUN set -eux; \
         { echo '#!/bin/bash'; \
           echo "export PYTHONPATH=${dvpy}\${PYTHONPATH:+:\$PYTHONPATH}"; \
           echo "export LD_LIBRARY_PATH=${dvpy}/_rocm_sdk_core/lib:${dvpy}/_rocm_sdk_core/lib/rocm_sysdeps/lib:${dvpy}/_rocm_sdk_libraries/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"; \
-          echo 'export PATH=/opt/conda/envs/bio/bin:$PATH'; \
+          echo 'export PATH=/opt/deepvariant/htslib/bin:$PATH'; \
           echo "exec /opt/deepvariant/bin/${t} \"\$@\""; \
         } > "/opt/deepvariant/wrappers/${t}"; \
         chmod +x "/opt/deepvariant/wrappers/${t}"; \
