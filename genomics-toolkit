@@ -539,10 +539,6 @@ def cmd_image(args: argparse.Namespace) -> int:
     if getattr(args, "builder", None):
         build += ["--build-arg", f"BUILDER_IMAGE={args.builder}"]
 
-    if args.target == "unified" and not args.base:
-        sys.exit("genomics-toolkit: --target unified needs --base <deepvariant image>; "
-                 "it layers onto that image instead of copying components out of it")
-
     if args.target == "full":
         if not args.dry_run and ensure_sources(reg, os.environ.get("GENOMICS_TOOLKIT_SSH_KEY"),
                                                args.src_root, args.git_base) != 0:
@@ -820,9 +816,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("image", help="build / push / inspect the self-contained image")
     i.add_argument("action", choices=["build", "push", "ref", "shell"])
-    i.add_argument("--target", choices=["integration", "full", "unified"], default="full",
+    i.add_argument("--target", choices=["integration", "full"], default="full",
                    help="'integration' omits the component layers (no AMD images needed); "
-                        "'unified' builds on a DeepVariant image given with --base")
+                        "'full' builds the self-contained end-user image")
     i.add_argument("--arch", help="GFX_ARCH, ';'-separated (e.g. 'gfx942;gfx950')")
     i.add_argument("--rocm", help="ROCm version; CI passes this per stream")
     i.add_argument("--base", help="override BASE_IMAGE")
