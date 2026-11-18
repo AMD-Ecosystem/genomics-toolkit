@@ -75,8 +75,13 @@ def detect_gpus() -> list[dict]:
         props_file = node / "properties"
         if not props_file.is_file():
             continue
+        try:
+            lines = props_file.read_text().splitlines()
+        except PermissionError:
+            # The driver lists GPUs this job was not granted but refuses to describe them.
+            continue
         props = {}
-        for line in props_file.read_text().splitlines():
+        for line in lines:
             parts = line.split()
             if len(parts) == 2 and parts[1].lstrip("-").isdigit():
                 props[parts[0]] = int(parts[1])

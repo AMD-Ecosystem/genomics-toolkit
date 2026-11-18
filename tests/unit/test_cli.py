@@ -32,11 +32,14 @@ multi-hour build.
 Run with:    python3 -m unittest discover -s tests/unit -v
 """
 
+import errno
 import os
 import re
+import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -200,6 +203,31 @@ class SmallHelpers(unittest.TestCase):
         self.assertEqual(cli._decode_gfx(90402), "gfx942")
         self.assertEqual(cli._decode_gfx(90500), "gfx950")
         self.assertEqual(cli._decode_gfx(90010), "gfx90a")
+
+
+class DetectGpus(unittest.TestCase):
+    def test_a_gpu_the_job_may_not_read_is_skipped(self):
+        """The driver lists every GPU on the host but refuses reads for the
+        ones a scheduler did not grant to this job."""
+        with tempfile.TemporaryDirectory() as tmp:
+            nodes = Path(tmp)
+            for name in ("1", "2"):
+                (nodes / name).mkdir()
+                (nodes / name / "properties").write_text(
+                    "simd_count 256\ngfx_target_version 90500\n")
+            denied = nodes / "1" / "properties"
+            real_read_text = Path.read_text
+
+            # Raised by hand: root, which containers run as, can read any file mode.
+            def read_text(path, *args, **kwargs):
+                if path == denied:
+                    raise PermissionError(errno.EPERM, "Operation not permitted")
+                return real_read_text(path, *args, **kwargs)
+
+            with mock.patch.object(cli, "KFD_NODES", nodes), \
+                    mock.patch.object(Path, "read_text", read_text):
+                gpus = cli.detect_gpus()
+        self.assertEqual([(g["index"], g["arch"]) for g in gpus], [(0, "gfx950")])
 
 
 class PythonVersion(EnvIsolated):
