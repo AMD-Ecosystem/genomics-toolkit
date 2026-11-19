@@ -225,7 +225,7 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 
 | Option | Default | Notes |
 |---|---|---|
-| `--gfx_arch` | `gfx942;gfx950` | build-time GPU targets; `;`-separated |
+| `--gfx_arch` | detected | GPU architecture the run expects, e.g. `gfx950`; the CLI sets it from the GPUs it finds, and the GPU preflight reports a device that does not match |
 | `--gpus_per_task` | `1` | GPUs a single GPU task requests |
 | `--gpu_maxforks` | `1` | concurrent GPU tasks (the CLI sets this to the GPU count) |
 | `--gpu_binding` | `true` | bind each task to distinct devices via `gpu-exec` |
