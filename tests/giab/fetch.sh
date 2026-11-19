@@ -57,7 +57,12 @@ mkdir -p "${OUT}"
 cd "${OUT}"
 
 # Run htslib tools from the genomics-toolkit image so this needs nothing installed.
-sam() { docker run --rm -v "${OUT}:${OUT}" -w "${OUT}" "${IMAGE}" bash -lc "$*"; }
+# Inside that image they are already on PATH.
+if [[ -n "${GENOMICS_TOOLKIT_IN_CONTAINER:-}" ]]; then
+    sam() { bash -c "$*"; }
+else
+    sam() { docker run --rm -v "${OUT}:${OUT}" -w "${OUT}" "${IMAGE}" bash -lc "$*"; }
+fi
 
 # bio8.cs.hku.hk answers curl's default user agent with 403 but serves wget.
 get() { # url, dest
