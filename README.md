@@ -64,7 +64,7 @@ still goes through `germline-lr` / `germline-sr`.
 | Component | Source | Role |
 |---|---|---|
 | `minimap2` | [AMD-Ecosystem/minimap2](https://github.com/AMD-Ecosystem/minimap2) | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
-| `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `main` | long-read caller (PyTorch-ROCm) |
+| `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `v2.0.5` | long-read caller (PyTorch-ROCm) |
 | `deepvariant` | [AMD-Ecosystem/deepvariant](https://github.com/AMD-Ecosystem/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
 | `glnexus` | [dnanexus-rnd/GLnexus](https://github.com/dnanexus-rnd/GLnexus) `v1.4.1` | joint genotyping of per-sample gVCFs |
 | `samtools` | distro package | BAM staging |
@@ -77,9 +77,9 @@ are not credible. It is also Python 2.7 on Ubuntu 18.04, which 24.04 cannot
 host. So the pipeline pulls exactly two artefacts: this image, and the
 validator.
 
-> **Clair3 tracks upstream mainline.** The AMD/ROCm enablement was merged into
-> `HKU-BAL/Clair3` main, so there is no fork — and no release tag carrying it
-> yet, so do not pin to a tag.
+> **Clair3 comes straight from upstream.** The AMD/ROCm enablement was merged
+> into `HKU-BAL/Clair3`, so there is no fork. The published image builds the
+> `v2.0.5` release, which carries it; a source build tracks `main`.
 
 > **miniBWA is currently excluded** (not yet stable). minimap2's `sr` preset
 > covers the short-read lane in the meantime.
