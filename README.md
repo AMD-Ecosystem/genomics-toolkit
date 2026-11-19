@@ -7,21 +7,38 @@ One image carries the whole pipeline. Use a tool on its own, or run an
 integrated pipeline over the same binaries:
 
 ```bash
+IMAGE=rocm/genomics-toolkit:26.11-rocm10.0
+docker pull "$IMAGE"
+
 # individual component - no Nextflow, no orchestration
-docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
+docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" \
     minimap2 -ax map-ont --gpu-chain --gpu-align ref.fa reads.fq.gz > aln.sam
 
-docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
+docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" \
     run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --use_gpu --output=out
 
 # integrated pipeline - same image, same binaries
-docker run --rm --device=/dev/kfd --device=/dev/dri genomics-toolkit \
+docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" \
     genomics-toolkit germline-lr --input samples.csv --fasta GRCh38.fa --outdir results
 ```
 
 There is exactly one artefact to pull, validate, sign and ship — and a result
 reproduced one way reproduces the other, because it is the same binary either
 way.
+
+## The image
+
+```
+rocm/genomics-toolkit:26.11-rocm10.0
+```
+
+The tag is the toolkit version followed by the ROCm release it carries. One
+image covers every supported GPU (`gfx942` and `gfx950`), so there is no
+arch-specific tag to choose.
+
+The pipelines use this image by default, so `docker pull` is all the setup a
+run needs. Building it yourself is only for development; see
+[Building the image](#building-the-image).
 
 ## One sample, familiar flags
 
@@ -137,6 +154,22 @@ make image-shell          # interactive shell with GPUs passed through
 every PR without access to the component images. BuildKit prunes the component
 stages, so they are not even pulled.
 
+`make image` tags its result with the published name,
+`rocm/genomics-toolkit:26.11-rocm10.0`, so a local build stands in for the
+published image without any other change. ROCm 10.0 is what we build and
+validate against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and the
+tag carries it, so other ROCm releases can be built from the same source.
+
+A source build carries the same components and pipelines as the published
+image but lays them out differently inside, for example where minimap2 and the
+Python environment live. Call tools by name, as the examples do, rather than by
+absolute path.
+
+A source build compiles every component rather than consuming any prebuilt
+component image, because no contract exists yet for how a downstream image
+should consume them. The `CLAIR3_IMAGE` / `DEEPVARIANT_IMAGE` build args are the
+seam if that changes.
+
 ## Developing without the image
 
 ```bash
@@ -187,22 +220,6 @@ nextflow run . -profile singularity,slurm --pipeline germline_lr \
 |---|---|
 | `--component_image_<name> <ref>` | run one process from a different image (dev build of a single component) |
 | `--image_registry <host>` | rewrite the image host for an air-gapped mirror |
-
-Build the image with `make image`:
-
-```
-rocm/genomics-toolkit:26.11-rocm10.0
-```
-
-One image covers every supported GPU, built with `GFX_ARCH="gfx942;gfx950"`, so
-there is no arch-specific tag to choose. ROCm 10.0 is what we build and validate
-against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and the tag
-carries it, so other ROCm releases can be built from the same source.
-
-genomics-toolkit builds every component from source rather than consuming any prebuilt
-component image, because no contract exists yet for how a downstream image
-should consume them. The `CLAIR3_IMAGE` / `DEEPVARIANT_IMAGE` build args are the
-seam if that changes.
 
 ## Key options
 
