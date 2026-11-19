@@ -48,8 +48,11 @@ process MINIMAP2_ALIGN {
     GPU_ARGS=""
     if [ "${use_gpu}" = "true" ]; then
         GPU_ARGS="--gpu-chain --gpu-align"
-        if [ -f "${params.mm2_gpu_cfg}" ]; then
-            GPU_ARGS="\$GPU_ARGS --gpu-cfg ${params.mm2_gpu_cfg}"
+        # An image that installs minimap2 elsewhere names its config in MINIMAP2_GPU_CFG.
+        CFG="${params.mm2_gpu_cfg}"
+        [ -f "\$CFG" ] || CFG="\${MINIMAP2_GPU_CFG:-}"
+        if [ -f "\$CFG" ]; then
+            GPU_ARGS="\$GPU_ARGS --gpu-cfg \$CFG"
         else
             echo "[warn] minimap2 GPU config not found at ${params.mm2_gpu_cfg}; using built-in defaults" >&2
         fi
