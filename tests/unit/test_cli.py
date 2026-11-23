@@ -147,6 +147,18 @@ class ResolveOrigin(EnvIsolated):
         _, ref = cli.resolve_origin(REG, "minimap2", None)
         self.assertEqual(ref, "amd-develop", "clair3's override leaked onto minimap2")
 
+    def test_per_component_repo_override(self):
+        """A mirror does not always keep the repository name either."""
+        os.environ["GENOMICS_TOOLKIT_REPO_MINIMAP2"] = "mm2-mirror"
+        url, ref = cli.resolve_origin(REG, "minimap2", "https://example.invalid/org")
+        self.assertEqual(url, "https://example.invalid/org/mm2-mirror")
+        self.assertEqual(ref, "amd-develop")
+
+    def test_repo_override_does_not_touch_a_pinned_url(self):
+        os.environ["GENOMICS_TOOLKIT_REPO_CLAIR3"] = "clair3-mirror"
+        url, _ = cli.resolve_origin(REG, "clair3", None)
+        self.assertEqual(url, "https://github.com/HKU-BAL/Clair3")
+
     def test_the_shipped_registry_resolves_every_component_it_claims(self):
         """Guards the real file, not the fixture: a repo/url typo there is only
         discovered at clone time otherwise."""
@@ -162,29 +174,25 @@ class ResolveOrigin(EnvIsolated):
 
 
 class UnifiedImage(unittest.TestCase):
-    def test_tag_carries_version_and_rocm(self):
-        self.assertEqual(cli.unified_image(REG), "rocm/genomics-toolkit:26.11-rocm10.0")
-
-    def test_rocm_override_changes_only_the_tag(self):
-        self.assertEqual(cli.unified_image(REG, rocm="6.4"),
-                         "rocm/genomics-toolkit:26.11-rocm6.4")
+    def test_tag_is_the_toolkit_version(self):
+        self.assertEqual(cli.unified_image(REG), "rocm/genomics-toolkit:26.11")
 
     def test_mirror_keeps_a_plain_namespace(self):
         """`rocm/` is a namespace, not a registry host, so it must survive the
         rewrite -- dropping it would point at a different image."""
         self.assertEqual(cli.unified_image(REG, mirror="reg.internal:5000"),
-                         "reg.internal:5000/rocm/genomics-toolkit:26.11-rocm10.0")
+                         "reg.internal:5000/rocm/genomics-toolkit:26.11")
 
     def test_mirror_replaces_an_existing_registry_host(self):
         reg = {**REG, "image": {"name": "ghcr.io/acme/genomics-toolkit", "version": "26.11"}}
         self.assertEqual(cli.unified_image(reg, mirror="reg.internal"),
-                         "reg.internal/acme/genomics-toolkit:26.11-rocm10.0")
+                         "reg.internal/acme/genomics-toolkit:26.11")
 
     def test_the_cli_and_the_pipeline_agree_on_the_image(self):
         """Components.groovy carries a second copy of this logic. If the two
         drift, the CLI builds one tag and Nextflow pulls another."""
         groovy = (ROOT / "lib" / "Components.groovy").read_text()
-        self.assertIn('${img.name}:${img.version}-rocm${rocmVersion(params)}', groovy,
+        self.assertIn('def ref = "${img.name}:${img.version}"\n', groovy,
                       "Components.unified() no longer matches unified_image()")
 
 

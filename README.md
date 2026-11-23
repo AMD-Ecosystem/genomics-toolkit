@@ -7,7 +7,7 @@ One image carries the whole pipeline. Use a tool on its own, or run an
 integrated pipeline over the same binaries:
 
 ```bash
-IMAGE=rocm/genomics-toolkit:26.11-rocm10.0
+IMAGE=rocm/genomics-toolkit:26.11
 docker pull "$IMAGE"
 
 # individual component - no Nextflow, no orchestration
@@ -29,12 +29,12 @@ way.
 ## The image
 
 ```
-rocm/genomics-toolkit:26.11-rocm10.0
+rocm/genomics-toolkit:26.11
 ```
 
-The tag is the toolkit version followed by the ROCm release it carries. One
-image covers every supported GPU (`gfx942` and `gfx950`), so there is no
-arch-specific tag to choose.
+The tag is the toolkit version. The image carries ROCm 10.0 and covers every
+supported GPU (`gfx942` and `gfx950`), so there is no ROCm- or arch-specific
+tag to choose.
 
 The pipelines use this image by default, so `docker pull` is all the setup a
 run needs. Building it yourself is only for development; see
@@ -65,7 +65,7 @@ still goes through `germline-lr` / `germline-sr`.
 |---|---|---|
 | `minimap2` | [AMD-Ecosystem/minimap2](https://github.com/AMD-Ecosystem/minimap2) | aligner for **both** lanes: HIP chain+align for long reads, `-x sr` for Illumina |
 | `clair3` | [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3) `v2.0.5` | long-read caller (PyTorch-ROCm) |
-| `deepvariant` | [AMD-Ecosystem/deepvariant](https://github.com/AMD-Ecosystem/deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
+| `deepvariant` | [AMD-Ecosystem/google-deepvariant](https://github.com/AMD-Ecosystem/google-deepvariant) | short-read/HiFi/ONT caller (TF-ROCm) |
 | `glnexus` | [dnanexus-rnd/GLnexus](https://github.com/dnanexus-rnd/GLnexus) `v1.4.1` | joint genotyping of per-sample gVCFs |
 | `samtools` | distro package | BAM staging |
 | Nextflow + pipelines | this repo | the integration layer |
@@ -105,9 +105,10 @@ genomics-toolkit components sync --git-base https://github.com/<org>
 export GENOMICS_TOOLKIT_GIT_BASE=https://github.com/<org>     # or set it per shell
 ```
 
-Each component pins a branch in `components/registry.json`. A mirror may name
-that branch differently; override it per component with
-`GENOMICS_TOOLKIT_REF_<COMPONENT>`, e.g. `GENOMICS_TOOLKIT_REF_MINIMAP2`.
+Each component pins a repository and a branch in `components/registry.json`. A
+mirror may name either differently; override them per component with
+`GENOMICS_TOOLKIT_REPO_<COMPONENT>` and `GENOMICS_TOOLKIT_REF_<COMPONENT>`,
+e.g. `GENOMICS_TOOLKIT_REPO_DEEPVARIANT` and `GENOMICS_TOOLKIT_REF_MINIMAP2`.
 Components that live upstream, outside the org, pin an absolute URL and ignore
 `--git-base` entirely.
 
@@ -155,10 +156,10 @@ every PR without access to the component images. BuildKit prunes the component
 stages, so they are not even pulled.
 
 `make image` tags its result with the published name,
-`rocm/genomics-toolkit:26.11-rocm10.0`, so a local build stands in for the
-published image without any other change. ROCm 10.0 is what we build and
-validate against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and the
-tag carries it, so other ROCm releases can be built from the same source.
+`rocm/genomics-toolkit:26.11`, so a local build stands in for the published
+image without any other change. ROCm 10.0 is what we build and validate
+against; the version is a build arg (`--rocm`, `ROCM_VERSION`) and does not
+appear in the tag.
 
 A source build carries the same components and pipelines as the published
 image but lays them out differently inside, for example where minimap2 and the

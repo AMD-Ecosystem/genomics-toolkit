@@ -60,21 +60,15 @@ class Components {
         params.gfx_arch ?: registry(params).gfx_arch_default
     }
 
-    static String rocmVersion(params) {
-        (params.containsKey('rocm_version') && params.rocm_version)
-            ? params.rocm_version.toString()
-            : registry(params).rocm_default.toString()
-    }
-
     /** The single self-contained genomics-toolkit image.
      *
-     *  Not arch-tagged: one image covers every supported gfx target
-     *  (GFX_ARCH="gfx942;gfx950"). The tag carries the ROCm version because the
-     *  build is parameterised by it; 10.0 is the version we validate against.
+     *  The tag is the toolkit version alone: one image covers every supported
+     *  gfx target (GFX_ARCH="gfx942;gfx950") and a release is built against
+     *  one ROCm.
      */
     static String unified(params) {
         def img = registry(params).image
-        def ref = "${img.name}:${img.version}-rocm${rocmVersion(params)}"
+        def ref = "${img.name}:${img.version}"
 
         def mirror = params.containsKey('image_registry') ? params.image_registry : null
         if( mirror ) {

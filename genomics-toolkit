@@ -134,15 +134,14 @@ def registry() -> dict:
 IN_CONTAINER = os.environ.get("GENOMICS_TOOLKIT_IN_CONTAINER") == "1"
 
 
-def unified_image(reg: dict, rocm: str | None = None, mirror: str | None = None) -> str:
+def unified_image(reg: dict, mirror: str | None = None) -> str:
     """The one self-contained genomics-toolkit image.
 
-    Not arch-tagged (one image covers every gfx target), but the tag carries the
-    ROCm version because the build is parameterised by it. 10.0 is the version
-    we validate against.
+    The tag is the toolkit version alone: one image covers every gfx target and
+    a release is built against one ROCm.
     """
     img = reg["image"]
-    ref = f"{img['name']}:{img['version']}-rocm{rocm or reg['rocm_default']}"
+    ref = f"{img['name']}:{img['version']}"
     if mirror:
         head = ref.split("/")[0]
         if "." in head or ":" in head:
@@ -395,7 +394,7 @@ def cmd_components(args: argparse.Namespace) -> int:
     mirror = getattr(args, "mirror", None)
     override = getattr(args, "image", None)
     comps = reg["components"]
-    image = override or unified_image(reg, getattr(args, "rocm", None), mirror)
+    image = override or unified_image(reg, mirror)
 
     names = args.names or list(comps)
     unknown = set(names) - set(comps)
@@ -510,7 +509,7 @@ def cmd_components(args: argparse.Namespace) -> int:
 def cmd_image(args: argparse.Namespace) -> int:
     reg = registry()
     arch = args.arch or reg["gfx_arch_default"]
-    image = unified_image(reg, args.rocm, args.mirror)
+    image = unified_image(reg, args.mirror)
     tag = image if args.target == "full" else f"{image}-{args.target}"
 
     if args.action == "ref":
@@ -647,8 +646,9 @@ def resolve_origin(reg: dict, name: str, git_base: str | None) -> tuple[str, str
 
     A component may pin an absolute url (upstream projects outside the org).
     Otherwise it sits under git_base. Mirrors of a component do not always carry
-    the same branch name, so GENOMICS_TOOLKIT_REF_<COMPONENT> overrides the ref when
-    building from somewhere other than the default org.
+    the same repository or branch name, so GENOMICS_TOOLKIT_REPO_<COMPONENT> and
+    GENOMICS_TOOLKIT_REF_<COMPONENT> override them when building from somewhere
+    other than the default org.
     """
     src = reg["components"][name]["source"]
     ref = os.environ.get(f"GENOMICS_TOOLKIT_REF_{name.upper()}", src["ref"])
@@ -656,7 +656,8 @@ def resolve_origin(reg: dict, name: str, git_base: str | None) -> tuple[str, str
         return src["url"], ref
     base = (git_base or os.environ.get("GENOMICS_TOOLKIT_GIT_BASE")
             or reg["source_defaults"]["git_base"]).rstrip("/")
-    return f"{base}/{src['repo']}", ref
+    repo = os.environ.get(f"GENOMICS_TOOLKIT_REPO_{name.upper()}", src["repo"])
+    return f"{base}/{repo}", ref
 
 
 def ensure_sources(reg: dict, ssh_key: str | None = None,

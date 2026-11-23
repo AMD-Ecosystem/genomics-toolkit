@@ -130,13 +130,13 @@
       ],
       "verify": "run_deepvariant --version",
       "standalone": "run_deepvariant --model_type=WGS --ref=ref.fa --reads=in.bam --output_vcf=out.vcf.gz --num_shards=32",
-      "docs": "https://github.com/AMD-Ecosystem/deepvariant",
+      "docs": "https://github.com/AMD-Ecosystem/google-deepvariant",
       "source": {
         "build": "dockerfile",
         "dockerfile": "Dockerfile.rocm",
         "arch_build_arg": "DV_GFX_ARCH",
         "dir": "deepvariant",
-        "repo": "deepvariant",
+        "repo": "google-deepvariant",
         "ref": "amd-develop",
         "base_component": {
           "name": "clair3",
@@ -226,7 +226,7 @@
   "source_defaults": {
     "root": "components/src",
     "git_base": "https://github.com/AMD-Ecosystem",
-    "git_base_note": "`amd-develop` is the mainline branch and is published once release prechecks pass, so it may not resolve yet. To build from a mirror, set GENOMICS_TOOLKIT_GIT_BASE (or --git-base) for the org, and GENOMICS_TOOLKIT_REF_<COMPONENT> for any component whose branch is named differently there."
+    "git_base_note": "`amd-develop` is the mainline branch and is published once release prechecks pass, so it may not resolve yet. To build from a mirror, set GENOMICS_TOOLKIT_GIT_BASE (or --git-base) for the org, and GENOMICS_TOOLKIT_REPO_<COMPONENT> or GENOMICS_TOOLKIT_REF_<COMPONENT> for any component whose repository or branch is named differently there."
   },
   "python_default": "3.12",
   "python_note": "Must match the CPython in BASE_IMAGE (ubuntu:24.04 -> 3.12). Unrelated to the pypy3.11 Clair3 installs, which is a second interpreter, not this one."
