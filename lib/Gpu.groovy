@@ -38,6 +38,11 @@ class Gpu {
         return "gpu-exec --slots ${n} --lock-dir '${params.gpu_lock_dir}' --var ${params.gpu_binding_var} --"
     }
 
+    /** Launch prefix for a caller with no CPU flag of its own: TensorFlow takes any device it can see. */
+    static String bindOrHide(task, params) {
+        return GenomicsToolkit.flag(params.gpu_call) ? bind(task, params) : 'HIP_VISIBLE_DEVICES=-1'
+    }
+
     /** Clair3 pretrained model name for a sequencing platform. */
     static String clair3Model(params, String platform) {
         if (params.clair3_model) return params.clair3_model

@@ -221,6 +221,17 @@ workflow {
         assert Gpu.mm2Preset('ilmn') == 'sr'
     },
 
+    'bindOrHide hides every device when gpu_call is off': {
+        assert Gpu.bindOrHide(null, [gpu_call: false, gpu_binding: true]) == 'HIP_VISIBLE_DEVICES=-1'
+        assert Gpu.bindOrHide(null, [gpu_call: 'false', gpu_binding: true]) == 'HIP_VISIBLE_DEVICES=-1'
+    },
+
+    'bindOrHide binds a device when gpu_call is on': {
+        def p = [gpu_call: true, gpu_binding: true, gpus_per_task: 1, gpu_lock_dir: '/locks', gpu_binding_var: 'ROCR_VISIBLE_DEVICES']
+        assert Gpu.bindOrHide(null, p) == Gpu.bind(null, p)
+        assert Gpu.bindOrHide(null, p).startsWith('gpu-exec --slots 1 ')
+    },
+
     // The image boundary is a deliberate decision, not an accident: everything
     // the pipeline runs lives in one image, except the validator. These three
     // cases pin that boundary so a stray prebuilt_image cannot quietly put a

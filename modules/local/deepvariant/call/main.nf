@@ -44,7 +44,7 @@ process DEEPVARIANT_CALL {
     script:
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
-    def bind   = Gpu.bind(task, params)
+    def bind   = Gpu.bindOrHide(task, params)
     def model  = Gpu.dvModelType(params, meta.platform)
     def bed    = meta.bed ? "--regions=${meta.bed}" : ''
     // make_examples is CPU-bound and shards well; call_variants is the GPU stage.
