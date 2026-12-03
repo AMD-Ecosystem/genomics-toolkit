@@ -24,13 +24,13 @@ The genomics-toolkit on ROCm image bundles the following components:
      - 2.31.0
      - Short- and long-read alignment; GPU-accelerated via HIP.
    * - Clair3
-     - v2.0.5
-     - Long-read variant caller (PacBio HiFi, ONT); uses PyTorch on ROCm for GPU inference.
+     - 2.0.5
+     - Long-read variant caller (PacBio HiFi, ONT); uses PyTorch for ROCm for GPU inference.
    * - DeepVariant
      - 1.10.0
-     - Short-read (Illumina WGS/WES) variant caller; uses TensorFlow on ROCm for GPU inference.
+     - Short-read (Illumina WGS/WES) variant caller; uses TensorFlow for ROCm for GPU inference.
    * - GLnexus
-     - v1.4.1
+     - 1.4.1
      - Joint genotyping of gVCF files produced by Clair3 or DeepVariant.
    * - samtools / bcftools
      - (bundled)

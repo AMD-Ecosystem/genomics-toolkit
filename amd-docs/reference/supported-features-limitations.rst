@@ -42,8 +42,9 @@ Pipelines
      - Called VCF → hap.py vs GIAB truth → F1
      - Supported (runs from the upstream hap.py container)
 
-The pipeline names above are the ``--pipeline`` values; the toolkit CLI calls them
-``germline-lr`` and ``germline-sr``. A samplesheet row may supply FASTQ or an
+The ``--pipeline`` values above use underscores (Nextflow convention). The
+``genomics-toolkit`` CLI shorthand uses dashes (``germline-lr``, ``germline-sr``).
+A samplesheet row may supply FASTQ or an
 analysis-ready BAM. BAM rows skip alignment and duplicate marking but are still sorted and
 indexed. Both kinds may appear in one samplesheet.
 
@@ -62,10 +63,10 @@ GPU-accelerated components
      - Aligner for both lanes — GPU chaining and alignment for long reads, ``-x sr`` for
        Illumina.
    * - Clair3
-     - Yes (PyTorch on ROCm)
+     - Yes (PyTorch for ROCm)
      - Long-read variant calling.
    * - DeepVariant
-     - Yes (TensorFlow on ROCm)
+     - Yes (TensorFlow for ROCm)
      - Short-read variant calling.
    * - GLnexus, samtools, bcftools, hap.py
      - No

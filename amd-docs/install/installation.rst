@@ -154,7 +154,7 @@ Key options
        when unset. The image is built for both.
    * - ``--gpus_per_task``
      - ``1``
-     - GPUs a single GPU task requests.
+     - Number of GPUs a single GPU task requests.
    * - ``--gpu_maxforks``
      - ``1``
      - Concurrent GPU tasks (the CLI sets this to the GPU count).
@@ -163,7 +163,7 @@ Key options
      - Bind each task to distinct devices.
    * - ``--gpu_align`` / ``--gpu_call``
      - ``true``
-     - Turn off for a CPU baseline (A/B timing).
+     - Turn off for a CPU baseline, for comparison against the GPU baseline.
    * - ``--markdup``
      - ``true``
      - Duplicate marking; skipped automatically for long-read lanes.

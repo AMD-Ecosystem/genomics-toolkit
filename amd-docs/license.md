@@ -9,7 +9,7 @@ The genomics-toolkit package uses the MIT License.
 
 ## Third-party components
 
-| Component | Role | Licence |
+| Component | Role | License |
 |---|---|---|
 | Nextflow | Workflow orchestrator — used unmodified; its launcher is installed in the image | Apache-2.0 |
 | minimap2 | GPU aligner, both lanes (HIP chain+align for long reads, `-x sr` for Illumina) | MIT |
