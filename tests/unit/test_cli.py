@@ -32,9 +32,12 @@ multi-hour build.
 Run with:    python3 -m unittest discover -s tests/unit -v
 """
 
+import contextlib
 import errno
+import io
 import os
 import re
+import shlex
 import tempfile
 import types
 import unittest
@@ -236,6 +239,73 @@ class DetectGpus(unittest.TestCase):
                     mock.patch.object(Path, "read_text", read_text):
                 gpus = cli.detect_gpus()
         self.assertEqual([(g["index"], g["arch"]) for g in gpus], [(0, "gfx950")])
+
+
+def _gpu(index, arch):
+    return {"index": index, "arch": arch, "name": "", "vram_gb": 0.0}
+
+
+class MixedHost(unittest.TestCase):
+    """A node can expose an integrated GPU next to the Instinct one. The image
+    has nothing built for it, so it must decide neither the arch nor how many
+    GPU tasks run at once."""
+
+    INSTINCT_AND_INTEGRATED = [_gpu(0, "gfx942"), _gpu(1, "gfx1036")]
+
+    def nextflow_args(self, argv, gpus):
+        """The nextflow command a dry run prints, as a token list."""
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            args = cli.build_parser().parse_args(argv + ["--outdir", tmp, "--dry-run"])
+            args.passthrough = []
+            with mock.patch.object(cli, "detect_gpus", return_value=gpus), \
+                    mock.patch.object(cli, "nextflow_bin", return_value="nextflow"), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(args.func(args), 0)
+        line = [l for l in out.getvalue().splitlines() if " run " in l][-1]
+        return shlex.split(line)
+
+    def value_of(self, tokens, flag):
+        return tokens[tokens.index(flag) + 1] if flag in tokens else None
+
+    def test_an_unsupported_gpu_is_left_out(self):
+        usable = cli.usable_gpus(self.INSTINCT_AND_INTEGRATED, cli.registry())
+        self.assertEqual([g["arch"] for g in usable], ["gfx942"])
+
+    def test_a_host_with_no_supported_gpu_keeps_what_it_has(self):
+        """Otherwise the run starts with no arch and the preflight has nothing
+        to report against."""
+        gpus = [_gpu(0, "gfx1036")]
+        self.assertEqual(cli.usable_gpus(gpus, cli.registry()), gpus)
+
+    def test_a_pipeline_run_uses_the_instinct_gpu(self):
+        tokens = self.nextflow_args(["germline-lr", "--input", "s.csv"],
+                                    self.INSTINCT_AND_INTEGRATED)
+        self.assertEqual(self.value_of(tokens, "--gfx_arch"), "gfx942")
+        self.assertEqual(self.value_of(tokens, "--gpu_maxforks"), "1")
+
+    def test_the_single_sample_form_uses_the_instinct_gpu(self):
+        tokens = self.nextflow_args(["germline", "--ref", "ref.fa", "--in-bam", "s.bam"],
+                                    self.INSTINCT_AND_INTEGRATED)
+        self.assertEqual(self.value_of(tokens, "--gfx_arch"), "gfx942")
+        self.assertEqual(self.value_of(tokens, "--gpu_maxforks"), "1")
+
+    def test_two_supported_archs_still_need_a_choice(self):
+        args = cli.build_parser().parse_args(["germline-lr", "--input", "s.csv", "--dry-run"])
+        args.passthrough = []
+        with mock.patch.object(cli, "detect_gpus",
+                               return_value=[_gpu(0, "gfx942"), _gpu(1, "gfx950")]):
+            with self.assertRaises(SystemExit) as stop:
+                args.func(args)
+        self.assertIn("--gfx-arch", str(stop.exception))
+
+    def test_doctor_suggests_the_instinct_gpu(self):
+        out = io.StringIO()
+        with mock.patch.object(cli, "detect_gpus", return_value=self.INSTINCT_AND_INTEGRATED), \
+                contextlib.redirect_stdout(out):
+            cli.cmd_doctor(None)
+        self.assertIn("--gfx_arch gfx942", out.getvalue())
+        self.assertIn("--gpu_maxforks 1", out.getvalue())
 
 
 class PythonVersion(EnvIsolated):

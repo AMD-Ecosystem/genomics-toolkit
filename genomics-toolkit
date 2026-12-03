@@ -118,6 +118,14 @@ def _vram_gb(node: Path) -> float:
     return total / 1024**3
 
 
+def usable_gpus(gpus: list[dict], reg: dict) -> list[dict]:
+    """GPUs of an arch the image is built for. An integrated GPU next to an
+    Instinct one is left out; a host with no supported GPU keeps them all, so
+    the preflight still names what it found."""
+    supported = [g for g in gpus if g["arch"] in reg["supported_archs"]]
+    return supported or gpus
+
+
 def rocm_version() -> str | None:
     for p in ("/opt/rocm/.info/version", "/opt/rocm/.info/version-dev"):
         try:
@@ -205,13 +213,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"    {g['index']}: {g['name'] or '?':<24} {g['arch']:<8} {g['vram_gb']:.0f} GiB")
 
     print("\n  suggested flags:")
-    if archs:
-        print(f"    --gfx_arch {archs[0]}")
-    print(f"    --gpu_maxforks {max(1, len(gpus))}")
+    usable = usable_gpus(gpus, reg)
+    if usable:
+        print(f"    --gfx_arch {sorted({g['arch'] for g in usable})[0]}")
+    print(f"    --gpu_maxforks {max(1, len(usable))}")
     print()
 
     unsupported = set(archs) - set(reg["supported_archs"])
-    if unsupported:
+    if unsupported and len(usable) < len(gpus):
+        print(f"  note: {', '.join(sorted(unsupported))} is not a supported arch; "
+              f"the suggested flags leave those devices out.\n")
+    elif unsupported:
         print(f"  warning: {', '.join(unsupported)} is not in the registry's supported_archs.")
         print(f"           Ask the component repos to publish a {sorted(unsupported)[0]} release,")
         print(f"           or pin one with --component_image_<name>.\n")
@@ -220,7 +232,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 # -------------------------------------------------------------------- pipelines
 def cmd_run(args: argparse.Namespace) -> int:
-    gpus = detect_gpus()
+    gpus = usable_gpus(detect_gpus(), registry())
     archs = sorted({g["arch"] for g in gpus})
 
     arch = args.gfx_arch or (archs[0] if len(archs) == 1 else None)
@@ -306,7 +318,7 @@ def cmd_germline(args: argparse.Namespace) -> int:
     sheet.write_text("sample,platform,fastq_1,fastq_2,bam,bed\n" + row + "\n")
     print(f"genomics-toolkit: generated {sheet}", flush=True)
 
-    gpus = detect_gpus()
+    gpus = usable_gpus(detect_gpus(), registry())
     arch = args.gfx_arch or (sorted({g['arch'] for g in gpus})[:1] or [None])[0]
     maxforks = args.gpu_maxforks or max(1, len(gpus) // max(1, args.gpus_per_task))
 
