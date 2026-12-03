@@ -2,24 +2,24 @@
 .. SPDX-License-Identifier: Apache-2.0
 
 .. meta::
-   :description: Genomics Toolkit is a GPU-accelerated genomics pipeline suite for AMD Instinct GPUs.
-   :keywords: ROCm-LS, life sciences, Genomics Toolkit on ROCm installation, install Genomics Toolkit for AMD ROCm
+   :description: genomics-toolkit is a GPU-accelerated genomics pipeline suite for AMD Instinct GPUs.
+   :keywords: ROCm-LS, life sciences, genomics-toolkit on ROCm installation, install genomics-toolkit for AMD ROCm
 
 .. _installing-genomics-toolkit:
 
 *****************************
-Installing Genomics Toolkit on ROCm
+Installing genomics-toolkit on ROCm
 *****************************
 
-This page covers system requirements, installation, and verification for Genomics Toolkit on ROCm.
+This page covers system requirements, installation, and verification for genomics-toolkit on ROCm.
 
-Genomics Toolkit is delivered as a single self-contained Docker image that bundles all tools,
+genomics-toolkit is delivered as a single self-contained Docker image that bundles all tools,
 models, and runtime libraries. No host-side ROCm installation is required beyond the ``amdgpu``
 kernel driver.
 
 .. note::
 
-   Genomics Toolkit requires an AMD Instinct GPU (MI300X, MI325X, or MI355X) with the
+   genomics-toolkit requires an AMD Instinct GPU (MI300X, MI325X, or MI355X) with the
    ``amdgpu`` kernel driver installed on the host. ROCm 10.0 is carried inside the image.
    Install the ``amdgpu`` driver and configure GPU access per the AMD Instinct Data Center GPU
    install guide before starting.
@@ -48,7 +48,7 @@ Pull the image
    docker pull "$IMAGE"
 
 The tag is the toolkit version. The image carries ROCm 10.0 and covers every supported GPU
-(``gfx942`` and ``gfx950``); there is no architecture-specific tag.
+(gfx942 and gfx950); there is no architecture-specific tag.
 
 Verify GPU access
 =================

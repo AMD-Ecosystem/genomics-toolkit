@@ -3,14 +3,9 @@
 
 # License
 
-The AMD-contributed artefacts in this repository are licensed under MIT.
-
-## Attribution
-
-| Item | Detail |
-|---|---|
-| AMD copyright | Copyright (c) 2026 Advanced Micro Devices, Inc. All rights reserved. |
-| AMD artefacts licence | MIT (`LICENSE.txt`) |
+The genomics-toolkit package uses the MIT License.
+```{include} ../LICENSE.txt
+```
 
 ## Third-party components
 
@@ -28,10 +23,3 @@ The AMD-contributed artefacts in this repository are licensed under MIT.
 | GNU parallel | Used by DeepVariant's launcher to run its shards | GPL-3.0-or-later |
 | hap.py | Accuracy gate vs GIAB — runs from its own upstream container, not this image | BSD-2-Clause |
 
-Upstream LICENSE and NOTICE files are preserved unchanged. The repository's own artefacts are
-MIT, and the earlier statement that all components are Category 1 licences covered the
-repository. **The image, unlike the repository, contains GPL components**: GNU parallel
-(GPL-3.0-or-later), OpenJDK (GPL-2.0 with Classpath Exception) and Ubuntu base packages,
-alongside the ROCm libraries under their own licences. **The OSRB category for the image needs
-to be confirmed before it is published**, and approval re-run before bundling any further
-GPL-3 component.

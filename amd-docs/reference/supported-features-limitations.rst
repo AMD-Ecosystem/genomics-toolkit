@@ -2,8 +2,8 @@
 .. SPDX-License-Identifier: Apache-2.0
 
 .. meta::
-   :description: Supported features and limitations of Genomics Toolkit on ROCm, including GPU-accelerated components, pipelines, and execution surfaces.
-   :keywords: ROCm-LS, life sciences, Genomics Toolkit on ROCm supported features, Genomics Toolkit limitations
+   :description: Supported features and limitations of genomics-toolkit on ROCm, including GPU-accelerated components, pipelines, and execution surfaces.
+   :keywords: ROCm-LS, life sciences, genomics-toolkit on ROCm supported features, genomics-toolkit limitations
 
 .. _genomics-toolkit-features:
 
@@ -12,7 +12,7 @@ Supported features and limitations
 ********************************
 
 This page describes the pipelines, GPU-accelerated components, and execution surfaces supported
-by Genomics Toolkit on ROCm, and lists features not yet supported in this release.
+by genomics-toolkit on ROCm, and lists features not yet supported in this release.
 
 Pipelines
 =========

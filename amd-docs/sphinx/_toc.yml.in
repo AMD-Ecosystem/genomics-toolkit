@@ -15,15 +15,10 @@ subtrees:
 
 - caption: Reference
   entries:
+  - file: reference/components
+    title: Components inside
   - file: reference/supported-features-limitations
     title: Supported features and limitations
-  - url: https://TODO-genomics-toolkit-upstream-docs
-    title: genomics-toolkit upstream documentation
-
-- caption: Related content
-  entries:
-  - url: https://TODO-genomics-toolkit-blog
-    title: genomics-toolkit on ROCm blog
 
 - caption: About
   entries:
