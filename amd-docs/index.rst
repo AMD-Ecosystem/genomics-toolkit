@@ -12,7 +12,7 @@ genomics-toolkit on ROCm documentation
 **********************************
 
 genomics-toolkit is a GPU-accelerated genomics pipeline suite that runs a complete secondary
-analysis workflow — from raw FASTQ reads through alignment, variant calling, and joint
+analysis workflow—from raw FASTQ reads through alignment, variant calling, and joint
 genotyping to a final VCF. All compute-intensive stages run on AMD Instinct™ GPUs via ROCm.
 
 The pipeline integrates GPU-accelerated minimap2 for alignment and GPU-accelerated variant
@@ -29,8 +29,8 @@ and the DeepVariant model type automatically.
 
 genomics-toolkit on ROCm includes the following key features:
 
-- **Full secondary analysis on AMD Instinct GPUs:** Runs the complete FASTQ-to-VCF pipeline
-  — alignment, variant calling, and joint genotyping — on AMD Instinct GPUs via ROCm.
+- **Full secondary analysis on AMD Instinct GPUs:** Runs the complete FASTQ-to-VCF pipeline—alignment,
+variant calling, and joint genotyping—on AMD Instinct GPUs via ROCm.
 
 - **Single self-contained container:** All tools, models, and runtime libraries are bundled
   in one Docker image, with no host-side ROCm installation required beyond the ``amdgpu``
