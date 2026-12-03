@@ -34,9 +34,9 @@ System requirements
      - OS
      - AMD Instinct™ GPU
      - Container engine
-   * - 10.0 (carried inside the image)
-     - Ubuntu 24.04
-     - MI300X or MI325X (gfx942); MI355X (gfx950)
+   * - 10.0.0 (included in the Docker image)
+     - Ubuntu 24.04 (included in the Docker image)
+     - MI300X, MI325X, or MI355X
      - Docker, Podman, Singularity, or Apptainer (or run natively inside the image)
 
 Pull the image
@@ -64,7 +64,7 @@ Confirm that ROCm, the container engine, and the GPUs are all reachable:
 Run a single tool
 =================
 
-Every component is directly invokable — no Nextflow, no orchestration required:
+Every component is directly invokable; no Nextflow, no orchestration required:
 
 .. code-block:: bash
 
