@@ -15,7 +15,8 @@ subtrees:
 
 - caption: Reference
   entries:
-  - file: reference/support-limitations
+  - file: reference/supported-features-limitations
+    title: Supported features and limitations
   - url: https://TODO-genomics-toolkit-upstream-docs
     title: genomics-toolkit upstream documentation
 

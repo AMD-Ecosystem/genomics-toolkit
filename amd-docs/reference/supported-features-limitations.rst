@@ -1,0 +1,118 @@
+.. SPDX-FileCopyrightText: Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+.. SPDX-License-Identifier: Apache-2.0
+
+.. meta::
+   :description: Supported features and limitations of Genomics Toolkit on ROCm, including GPU-accelerated components, pipelines, and execution surfaces.
+   :keywords: ROCm-LS, life sciences, Genomics Toolkit on ROCm supported features, Genomics Toolkit limitations
+
+.. _genomics-toolkit-features:
+
+********************************
+Supported features and limitations
+********************************
+
+This page describes the pipelines, GPU-accelerated components, and execution surfaces supported
+by Genomics Toolkit on ROCm, and lists features not yet supported in this release.
+
+Pipelines
+=========
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 45 20
+
+   * - Pipeline
+     - Platform
+     - Path
+     - Status
+   * - ``germline_lr``
+     - ``ont``, ``hifi``
+     - FASTQ → minimap2-GPU (``map-ont`` / ``map-hifi``) → sort → Clair3-ROCm → VCF
+     - Supported
+   * - ``germline_sr``
+     - ``ilmn``
+     - FASTQ → minimap2 (``-x sr``) → sort / markdup → DeepVariant-ROCm → VCF
+     - Supported
+   * - Joint genotyping
+     - ``ilmn``
+     - Per-sample DeepVariant gVCF → GLnexus → joint VCF
+     - Supported for the short-read pipeline only
+   * - Accuracy gate
+     - any
+     - Called VCF → hap.py vs GIAB truth → F1
+     - Supported (runs from the upstream hap.py container)
+
+The pipeline names above are the ``--pipeline`` values; the toolkit CLI calls them
+``germline-lr`` and ``germline-sr``. A samplesheet row may supply FASTQ or an
+analysis-ready BAM. BAM rows skip alignment and duplicate marking but are still sorted and
+indexed. Both kinds may appear in one samplesheet.
+
+GPU-accelerated components
+==========================
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 15 50
+
+   * - Component
+     - GPU
+     - Role
+   * - minimap2
+     - Yes (HIP)
+     - Aligner for both lanes — GPU chaining and alignment for long reads, ``-x sr`` for
+       Illumina.
+   * - Clair3
+     - Yes (PyTorch on ROCm)
+     - Long-read variant calling.
+   * - DeepVariant
+     - Yes (TensorFlow on ROCm)
+     - Short-read variant calling.
+   * - GLnexus, samtools, bcftools, hap.py
+     - No
+     - Joint genotyping, file handling, accuracy gate.
+
+Execution surfaces
+==================
+
+Nextflow requests accelerators in a vendor-neutral way; the executor and the AMD GPU device
+plugin map the request onto an Instinct device. No Nextflow source change was required for
+any surface.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 45 30
+
+   * - Surface
+     - How AMD GPUs are requested
+     - Status
+   * - ``accelerator`` directive
+     - Vendor-neutral; maps to ``amd.com/gpu`` (Kubernetes) or ``--gres=gpu:N`` (SLURM)
+     - Validated on silicon — gfx942 and gfx950
+   * - Native host ROCm
+     - Payload runs on the host ROCm stack, no container; the in-image default
+     - Validated on silicon — gfx942 and gfx950
+   * - SLURM executor
+     - ``--slurm_gpu_partition`` plus ``--gres=gpu:N``
+     - Validated on silicon — gfx942 and gfx950
+   * - Docker / Podman
+     - ``--device=/dev/kfd --device=/dev/dri --group-add video``
+     - Supported
+   * - Singularity / Apptainer
+     - ``--rocm`` binds the ROCm devices and libraries
+     - Supported
+   * - Kubernetes executor
+     - ``amd.com/gpu`` via the AMD GPU device plugin
+     - Not validated in this release
+
+GPU scheduling is controlled by ``--gpus_per_task``, ``--gpu_maxforks``, ``--gpu_binding``
+(binds each task to distinct devices), and ``--gpu_lock_dir`` for shared nodes. Setting
+``--gpu_align`` / ``--gpu_call`` to ``false`` gives a CPU baseline for A/B timing.
+
+Not supported
+=============
+
+- miniBWA
+- omp-bowtie2
+- Joint genotyping of long-read samples
+- Trio, somatic, and pangenome-aware DeepVariant
+- Kubernetes execution
