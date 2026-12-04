@@ -64,7 +64,7 @@ Confirm that ROCm, the container engine, and the GPUs are all reachable:
 Run a single tool
 =================
 
-Every component is directly invokable; no Nextflow, no orchestration required:
+Every component is directly invocable; no Nextflow or orchestration is required:
 
 .. code-block:: bash
 
