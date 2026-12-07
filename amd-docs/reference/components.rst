@@ -37,4 +37,4 @@ The genomics-toolkit on ROCm image bundles the following components:
      - BAM sorting, indexing, and VCF post-processing; runs on CPU.
    * - Nextflow + pipeline scripts
      - (bundled)
-     - Orchestrates the full pipeline; select the variant caller lane with a Nextflow profile.
+     - Orchestrates the full pipeline; the sample's platform selects the variant-calling lane.
