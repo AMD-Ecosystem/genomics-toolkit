@@ -60,7 +60,7 @@ Confirm that ROCm, the container engine, and the GPUs are all reachable:
 
 .. code-block:: bash
 
-   docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" make doctor
+   docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" genomics-toolkit doctor
 
 ``genomics-toolkit doctor`` reports local ROCm, GPU, and container readiness.
 
