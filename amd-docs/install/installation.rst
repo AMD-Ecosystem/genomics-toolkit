@@ -39,8 +39,11 @@ System requirements
      - MI300X, MI325X, or MI355X
      - Docker, Podman, Singularity, or Apptainer (or run natively inside the image)
 
-Pull the image
-==============
+Install genomics-toolkit using the Docker image
+===============================================
+
+1. Pull the image
+-----------------
 
 .. code-block:: bash
 
@@ -50,8 +53,8 @@ Pull the image
 The tag is the toolkit version. The image carries ROCm 10.0 and covers every supported GPU
 (gfx942 and gfx950); there is no architecture-specific tag.
 
-Verify GPU access
-=================
+2. Verify GPU access
+--------------------
 
 Confirm that ROCm, the container engine, and the GPUs are all reachable:
 
@@ -61,8 +64,8 @@ Confirm that ROCm, the container engine, and the GPUs are all reachable:
 
 ``make doctor`` reports local ROCm, GPU, and container readiness.
 
-Run a single tool
-=================
+3. Run a single tool
+--------------------
 
 Every component is directly invocable; no Nextflow or orchestration is required:
 
@@ -74,8 +77,8 @@ Every component is directly invocable; no Nextflow or orchestration is required:
    docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" \
        run_clair3.sh --bam_fn=in.bam --ref_fn=ref.fa --platform=ont --use_gpu --output=out
 
-Run the pipeline
-================
+4. Run the pipeline
+-------------------
 
 For the common single-sample case, use the ``genomics-toolkit germline`` front door with
 familiar flag vocabulary. ``--platform`` picks the variant-calling lane: ``ont`` or ``hifi``
@@ -100,7 +103,7 @@ For multiple samples, pass a samplesheet:
 Use ``germline-lr`` for long reads and ``germline-sr`` for short reads.
 
 Samplesheet
------------
+~~~~~~~~~~~
 
 Give each row either ``fastq_1`` or ``bam``, never both. A ``bam`` row is treated as
 analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed.
@@ -114,7 +117,7 @@ Both kinds of row may appear in the same samplesheet.
    HG004,ilmn,,,/data/HG004.bam,
 
 Profiles
---------
+~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -139,7 +142,7 @@ Inside the image, pipelines default to ``-profile native,local`` — everything 
        --slurm_gpu_partition mi300 --gpus_per_task 1
 
 Key options
------------
+~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
