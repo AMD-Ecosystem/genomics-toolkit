@@ -3,7 +3,7 @@
 
 # License
 
-The genomics-toolkit package uses the MIT License.
+The genomics-toolkit source code is released under the MIT License. The image also bundles the third-party components listed below, each under its own license.
 ```{include} ../LICENSE.txt
 ```
 
