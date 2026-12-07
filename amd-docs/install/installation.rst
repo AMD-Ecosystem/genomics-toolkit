@@ -80,9 +80,7 @@ Every component is directly invocable; no Nextflow or orchestration is required:
 4. Run the pipeline
 -------------------
 
-For the common single-sample case, use the ``genomics-toolkit germline`` front door with
-familiar flag vocabulary. ``--platform`` picks the variant-calling lane: ``ont`` or ``hifi``
-routes to Clair3; ``ilmn`` routes to DeepVariant.
+To run the integrated pipeline instead of invoking tools directly, use the ``genomics-toolkit germline`` subcommand's familiar flag vocabulary for the common single-sample case. ``--platform`` picks the variant-calling lane — ``ont`` or ``hifi`` routes to Clair3, ``ilmn`` routes to DeepVariant — and defaults to ``ilmn``.
 
 .. code-block:: bash
 
