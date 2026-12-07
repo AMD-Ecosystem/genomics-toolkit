@@ -178,8 +178,7 @@ Key options
 Build from source
 =================
 
-Building from the repository is needed only for development. Allow about 15 minutes on a
-32-core host.
+Building from the repository is needed only for development.
 
 .. code-block:: bash
 
