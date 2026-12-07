@@ -116,4 +116,4 @@ Not supported
 - omp-bowtie2
 - Joint genotyping of long-read samples
 - Trio, somatic, and pangenome-aware DeepVariant
-- Kubernetes execution
+- Kubernetes execution (profile exists but has not been validated in this release)
