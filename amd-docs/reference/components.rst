@@ -33,8 +33,8 @@ The genomics-toolkit on ROCm image bundles the following components:
      - 1.4.1
      - Joint genotyping of gVCF files produced by Clair3 or DeepVariant.
    * - samtools / bcftools
-     - (bundled)
+     - samtools 1.19.2 / bcftools 1.19
      - BAM sorting, indexing, and VCF post-processing; runs on CPU.
    * - Nextflow + pipeline scripts
-     - (bundled)
+     - 26.10.3
      - Orchestrates the full pipeline; the sample's platform selects the variant-calling lane.
