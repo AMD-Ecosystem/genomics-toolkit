@@ -7,9 +7,9 @@
 
 .. _installing-genomics-toolkit:
 
-*****************************
+***********************************
 Installing genomics-toolkit on ROCm
-*****************************
+***********************************
 
 This page covers system requirements, installation, and verification for genomics-toolkit on ROCm.
 
