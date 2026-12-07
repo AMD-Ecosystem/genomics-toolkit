@@ -31,7 +31,7 @@ The genomics-toolkit on ROCm image bundles the following components:
      - Short-read (Illumina WGS/WES) variant caller; uses TensorFlow for ROCm for GPU inference.
    * - GLnexus
      - 1.4.1
-     - Joint genotyping of gVCF files produced by Clair3 or DeepVariant.
+     - Joint genotyping of the per-sample gVCF files produced by DeepVariant (short-read lane only).
    * - samtools / bcftools
      - samtools 1.19.2 / bcftools 1.19
      - BAM sorting, indexing, and VCF post-processing; runs on CPU.
