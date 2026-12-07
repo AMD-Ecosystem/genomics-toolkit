@@ -29,8 +29,8 @@ and the DeepVariant model type automatically.
 
 genomics-toolkit on ROCm includes the following key features:
 
-- **Full secondary analysis on AMD Instinct GPUs:** Runs the complete FASTQ-to-VCF pipeline—alignment,
-variant calling, and joint genotyping—on AMD Instinct GPUs via ROCm.
+- **Full secondary analysis on AMD Instinct GPUs:** Runs the complete FASTQ-to-VCF pipeline, with
+  long-read alignment and variant calling on AMD Instinct GPUs via ROCm.
 
 - **Single self-contained container:** All tools, models, and runtime libraries are bundled
   in one Docker image, with no host-side ROCm installation required beyond the ``amdgpu``
