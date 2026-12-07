@@ -107,7 +107,7 @@ GPU scheduling is controlled by ``--gpus_per_task``, ``--gpu_maxforks``, ``--gpu
 (binds each task to distinct devices), and ``--gpu_lock_dir`` for shared nodes. Set both ``--gpu_align`` 
 and ``--gpu_call`` to ``false`` to establish a CPU baseline for comparing CPU and GPU execution times.
 
-Not supported
+Unsupported features
 =============
 
 - miniBWA
