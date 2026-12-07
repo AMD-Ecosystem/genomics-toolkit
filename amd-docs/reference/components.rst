@@ -22,7 +22,7 @@ The genomics-toolkit on ROCm image bundles the following components:
      - Role
    * - minimap2 (GPU-accelerated)
      - 2.31.0
-     - Short- and long-read alignment; GPU-accelerated via HIP.
+     - Long- and short-read alignment; GPU-accelerated via HIP for long reads.
    * - Clair3
      - 2.0.5
      - Long-read variant caller (PacBio HiFi, ONT); uses PyTorch for ROCm for GPU inference.
