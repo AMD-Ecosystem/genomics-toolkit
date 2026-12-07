@@ -7,9 +7,9 @@
 
 .. _genomics-toolkit-features:
 
-********************************
+**********************************
 Supported features and limitations
-********************************
+**********************************
 
 This page describes the pipelines, GPU-accelerated components, and execution surfaces supported
 by genomics-toolkit on ROCm, and lists features not yet supported in this release.
