@@ -62,6 +62,3 @@ The documentation is structured as follows:
     * :doc:`reference/components`
     * :doc:`reference/supported-features-limitations`
 
-  .. grid-item-card:: About
-
-    * :doc:`license`
