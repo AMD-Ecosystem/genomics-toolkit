@@ -104,8 +104,8 @@ An execution surface is a container runtime, executor, or scheduler that genomic
      - Not validated in this release
 
 GPU scheduling is controlled by ``--gpus_per_task``, ``--gpu_maxforks``, ``--gpu_binding``
-(binds each task to distinct devices), and ``--gpu_lock_dir`` for shared nodes. Setting
-``--gpu_align`` / ``--gpu_call`` to ``false`` gives a CPU baseline for A/B timing.
+(binds each task to distinct devices), and ``--gpu_lock_dir`` for shared nodes. Set both ``--gpu_align`` 
+and ``--gpu_call`` to ``false`` to establish a CPU baseline for comparing CPU and GPU execution times.
 
 Not supported
 =============
