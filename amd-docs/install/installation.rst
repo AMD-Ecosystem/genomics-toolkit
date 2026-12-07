@@ -19,7 +19,7 @@ kernel driver.
 
 .. note::
 
-   genomics-toolkit requires an AMD Instinct GPU (MI300X, MI325X, or MI355X) with the
+   genomics-toolkit requires an AMD Instinct™ GPU (MI300X, MI325X, or MI355X) with the
    ``amdgpu`` kernel driver installed on the host. ROCm 10.0 is carried inside the image.
    Install the ``amdgpu`` driver and configure GPU access per the AMD Instinct Data Center GPU
    install guide before starting.
@@ -32,7 +32,7 @@ System requirements
 
    * - ROCm version
      - OS
-     - AMD Instinct™ GPU
+     - AMD Instinct GPU
      - Container engine
    * - 10.0.0 (included in the Docker image)
      - Ubuntu 24.04 (included in the Docker image)
