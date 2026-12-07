@@ -7,9 +7,9 @@
 
 .. _index:
 
-**********************************
+**************************************
 genomics-toolkit on ROCm documentation
-**********************************
+**************************************
 
 genomics-toolkit is a GPU-accelerated genomics pipeline suite that runs a complete secondary
 analysis workflow—from raw FASTQ reads through alignment, variant calling, and joint
