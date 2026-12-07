@@ -75,9 +75,7 @@ GPU-accelerated components
 Execution surfaces
 ==================
 
-Nextflow requests accelerators in a vendor-neutral way; the executor and the AMD GPU device
-plugin map the request onto an Instinct device. No Nextflow source change was required for
-any surface.
+An execution surface is a container runtime, executor, or scheduler that genomics-toolkit can run under. The table below shows how each surface requests AMD GPUs and its validation status. Each GPU task declares its need with Nextflow's vendor-neutral accelerator directive, and the executor or container engine provides the devices as shown below. All surfaces run on unmodified Nextflow.
 
 .. list-table::
    :header-rows: 1
