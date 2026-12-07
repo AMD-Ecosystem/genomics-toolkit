@@ -1,5 +1,5 @@
 .. SPDX-FileCopyrightText: Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
-.. SPDX-License-Identifier: Apache-2.0
+.. SPDX-License-Identifier: MIT
 
 .. meta::
    :description: Components bundled in the genomics-toolkit on ROCm image, including versions and roles.

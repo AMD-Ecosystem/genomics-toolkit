@@ -1,5 +1,5 @@
 .. SPDX-FileCopyrightText: Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
-.. SPDX-License-Identifier: Apache-2.0
+.. SPDX-License-Identifier: MIT
 
 .. meta::
    :description: genomics-toolkit is a GPU-accelerated genomics pipeline suite for AMD Instinct GPUs.
