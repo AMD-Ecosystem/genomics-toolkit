@@ -37,7 +37,8 @@ variant calling, and joint genotyping—on AMD Instinct GPUs via ROCm.
   kernel driver.
 
 - **Two variant-calling lanes:** Supports long-read calling via Clair3 on ROCm and
-  short-read calling via DeepVariant on ROCm, selectable by Nextflow profile.
+  short-read calling via DeepVariant on ROCm, selected by the sample's platform
+  (``ont`` or ``hifi`` for Clair3, ``ilmn`` for DeepVariant).
 
 - **GPU-accelerated alignment:** Uses AMD GPU-accelerated minimap2 for long-read alignment;
   short reads are aligned with minimap2's ``sr`` preset on the CPU.
