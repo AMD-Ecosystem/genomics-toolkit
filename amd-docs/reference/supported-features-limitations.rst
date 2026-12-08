@@ -12,7 +12,7 @@ Supported features and limitations
 **********************************
 
 This page describes the pipelines, GPU-accelerated components, and execution surfaces supported
-by genomics-toolkit on ROCm, and lists the features that are not supported and the known issues in this release.
+by genomics-toolkit on ROCm. It also lists the features that are not supported and some known issues.
 
 Pipelines
 =========
