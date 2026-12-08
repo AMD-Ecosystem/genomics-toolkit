@@ -108,7 +108,7 @@ GPU scheduling is controlled by ``--gpus_per_task``, ``--gpu_maxforks``, ``--gpu
 and ``--gpu_call`` to ``false`` to establish a CPU baseline for comparing CPU and GPU execution times.
 
 Unsupported features
-=============
+====================
 
 - miniBWA
 - omp-bowtie2
