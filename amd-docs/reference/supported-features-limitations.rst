@@ -115,3 +115,14 @@ Unsupported features
 - Joint genotyping of long-read samples
 - Trio, somatic, and pangenome-aware DeepVariant
 - Kubernetes execution (profile exists but has not been validated in this release)
+
+Known issues
+============
+
+- **Guava CVE-2026-102554 in the bundled Nextflow:** The image ships Nextflow 26.10.3, whose
+  distribution JAR bundles Guava 33.0.0-jre. That Guava version is affected by
+  `CVE-2026-102554 <https://avd.aquasec.com/nvd/cve-2026-102554>`_ (denial of service during
+  Java deserialization; fixed in Guava 33.7.2). Nextflow is used unmodified, so the JAR is
+  not repackaged.
+
+- **Containers run as root:** The image sets no non-root default user.
