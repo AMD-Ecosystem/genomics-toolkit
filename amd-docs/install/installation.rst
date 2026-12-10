@@ -178,7 +178,7 @@ Beyond ``--input``/``--fasta``/``--outdir``, these options tune GPU usage and pi
 Build from source
 =================
 
-Building from the repository is needed only for development.
+Most users should pull the prebuilt image instead; build from source only when developing genomics-toolkit itself.
 
 .. code-block:: bash
 
