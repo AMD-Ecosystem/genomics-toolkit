@@ -8,7 +8,7 @@
 .. _genomics-toolkit-components:
 
 ************************
-Components inside
+Bundled components
 ************************
 
 The genomics-toolkit on ROCm image bundles the following components:
