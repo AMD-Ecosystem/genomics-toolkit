@@ -103,9 +103,7 @@ Use ``germline-lr`` for long reads and ``germline-sr`` for short reads.
 Samplesheet
 ~~~~~~~~~~~
 
-Give each row either ``fastq_1`` or ``bam``, never both. A ``bam`` row is treated as
-analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed.
-Both kinds of row may appear in the same samplesheet.
+A samplesheet is a CSV file with one row per sample — sample name, platform, input reads or a BAM, and an optional target BED. Each row provides either ``fastq_1`` (plus ``fastq_2`` for paired-end reads) or ``bam``, never both: a ``bam`` row is treated as analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed by the pipeline. A single samplesheet can mix both row types
 
 .. code-block:: text
 
