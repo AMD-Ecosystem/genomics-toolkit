@@ -115,6 +115,8 @@ A samplesheet is a CSV file with one row per sample — sample name, platform, i
 Profiles
 ~~~~~~~~
 
+Profiles select the container engine and execution backend via Nextflow's ``-profile`` flag, as a comma-separated list: one container engine and one executor, plus optional extras:
+
 .. list-table::
    :header-rows: 1
    :widths: 20 80
