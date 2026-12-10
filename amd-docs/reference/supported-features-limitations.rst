@@ -16,7 +16,7 @@ by genomics-toolkit on ROCm. It also lists the features that are not supported a
 
 Pipelines
 =========
-
+genomics-toolkit provides two variant-calling pipelines, selected via ``--pipeline``, plus joint genotyping and an accuracy gate that build on their output. For each, the table gives the platform it supports, its data path through the toolkit, and its current status:
 .. list-table::
    :header-rows: 1
    :widths: 20 15 45 20
