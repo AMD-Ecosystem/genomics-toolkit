@@ -193,7 +193,7 @@ A source build is tagged with the same name as the pulled image (``rocm/genomics
 
 Develop without the image
 =========================
-
+To iterate on the pipeline's Nextflow logic without building or pulling an image, and without needing a GPU, install a local toolchain and run the DAG with stub tasks:
 .. code-block:: bash
 
    make tools      # local JDK 17 + Nextflow, no sudo
