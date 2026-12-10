@@ -131,7 +131,7 @@ Profiles select the container engine and execution backend via Nextflow's ``-pro
      - ``test`` ``gpu_ci`` ``debug``
 
 Inside the image, pipelines default to ``-profile native,local`` — everything is already on
-``PATH``, so there are no nested containers. Outside, they default to ``-profile docker,local``.
+``PATH``, so there are no nested containers. Outside the image, they default to ``-profile docker,local``.
 
 .. code-block:: bash
 
