@@ -141,7 +141,7 @@ Inside the image, pipelines default to ``-profile native,local`` — everything 
 
 Key options
 ~~~~~~~~~~~
-
+Beyond ``--input``/``--fasta``/``--outdir``, these options tune GPU usage and pipeline behavior:
 .. list-table::
    :header-rows: 1
    :widths: 30 15 55
