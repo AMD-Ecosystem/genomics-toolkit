@@ -64,3 +64,7 @@ The documentation is structured as follows:
     * :doc:`reference/components`
     * :doc:`reference/supported-features-limitations`
 
+  .. grid-item-card:: How to
+
+    * :doc:`run genomics-toolkit <howto/run-genomics-toolkit>`
+
