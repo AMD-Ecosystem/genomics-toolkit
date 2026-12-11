@@ -66,5 +66,5 @@ The documentation is structured as follows:
 
   .. grid-item-card:: How to
 
-    * :doc:`run genomics-toolkit <howto/run-genomics-toolkit>`
+    * :doc:`Run genomics-toolkit <howto/run-genomics-toolkit>`
 
