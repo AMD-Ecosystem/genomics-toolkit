@@ -61,7 +61,7 @@ GPU-accelerated components
      - Role
    * - minimap2
      - Yes (HIP)
-     - Aligner for both lanes — GPU chaining and alignment for long reads, ``-x sr`` for
+     - Aligner for both lanes—GPU chaining and alignment for long reads, ``-x sr`` for
        Illumina.
    * - Clair3
      - Yes (PyTorch for ROCm)
@@ -87,13 +87,13 @@ An execution surface is a container runtime, executor, or scheduler that genomic
      - Status
    * - ``accelerator`` directive
      - Vendor-neutral; maps to ``amd.com/gpu`` (Kubernetes) or ``--gres=gpu:N`` (SLURM)
-     - Validated on silicon — gfx942 and gfx950
+     - Validated on silicon gfx942 and gfx950
    * - Native host ROCm
      - Payload runs on the host ROCm stack, no container; the in-image default
-     - Validated on silicon — gfx942 and gfx950
+     - Validated on silicon gfx942 and gfx950
    * - SLURM executor
      - ``--slurm_gpu_partition`` plus ``--gres=gpu:N``
-     - Validated on silicon — gfx942 and gfx950
+     - Validated on silicon gfx942 and gfx950
    * - Docker / Podman
      - ``--device=/dev/kfd --device=/dev/dri --group-add video``
      - Supported
@@ -127,8 +127,8 @@ Known issues
   not repackaged.
 
 - **Containers run as root by default:** The image sets no non-root default user, so running
-  the image directly with ``docker run`` — including the ``genomics-toolkit`` launcher's own
-  invocations — executes as root inside the container. Pipeline tasks are not affected:
+  the image directly with ``docker run``—including the ``genomics-toolkit`` launcher's own
+  invocations—executes as root inside the container. Pipeline tasks are not affected:
   ``nextflow.config`` sets ``docker.runOptions = '-u $(id -u):$(id -g)'``, so each task
   container runs as the invoking user's UID and GID, and output files are owned by that user.
   To run the image directly as a non-root user, pass ``-u $(id -u):$(id -g)`` to ``docker run``,

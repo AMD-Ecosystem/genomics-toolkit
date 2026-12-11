@@ -30,7 +30,7 @@ Every component is directly invocable; no Nextflow or orchestration is required:
 Run the pipeline
 ================
 
-To run the integrated pipeline instead of invoking tools directly, use the ``genomics-toolkit germline`` subcommand's familiar flag vocabulary for the common single-sample case. ``--platform`` picks the variant-calling lane — ``ont`` or ``hifi`` routes to Clair3, ``ilmn`` routes to DeepVariant — and defaults to ``ilmn``.
+To run the integrated pipeline instead of invoking tools directly, use the ``genomics-toolkit germline`` subcommand's familiar flag vocabulary for the common single-sample case. ``--platform`` picks the variant-calling lane—``ont`` or ``hifi`` routes to Clair3, ``ilmn`` routes to DeepVariant—and defaults to ``ilmn``.
 
 .. code-block:: bash
 
@@ -53,7 +53,7 @@ Use ``germline-lr`` for long reads and ``germline-sr`` for short reads.
 Samplesheet
 -----------
 
-A samplesheet is a CSV file with one row per sample — sample name, platform, input reads or a BAM, and an optional target BED. Each row provides either ``fastq_1`` (plus ``fastq_2`` for paired-end reads) or ``bam``, never both: a ``bam`` row is treated as analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed by the pipeline. A single samplesheet can mix both row types:
+A samplesheet is a CSV file with one row per sample: sample name, platform, input reads or a BAM, and an optional target BED. Each row provides either ``fastq_1`` (plus ``fastq_2`` for paired-end reads) or ``bam``, never both: a ``bam`` row is treated as analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed by the pipeline. A single samplesheet can mix both row types:
 
 .. code-block:: text
 
@@ -80,7 +80,7 @@ Profiles select the container engine and execution backend via Nextflow's ``-pro
    * - Extras
      - ``test`` ``gpu_ci`` ``debug``
 
-Inside the image, pipelines default to ``-profile native,local`` — everything is already on
+Inside the image, pipelines default to ``-profile native,local``: everything is already on
 ``PATH``, so there are no nested containers. Outside the image, they default to ``-profile docker,local``.
 
 .. code-block:: bash
