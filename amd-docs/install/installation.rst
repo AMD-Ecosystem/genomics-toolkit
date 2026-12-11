@@ -21,8 +21,11 @@ kernel driver.
 
    genomics-toolkit requires an AMD Instinct™ GPU (MI300X, MI325X, or MI355X) with the
    ``amdgpu`` kernel driver installed on the host. ROCm 10.0.0 is carried inside the image.
-   Install the ``amdgpu`` driver and configure GPU access per the AMD Instinct Data Center GPU
-   install guide before starting.
+   Install the ``amdgpu`` driver and configure GPU access by following the
+   **Configure permissions for GPU access** section on the
+   `Install AMD ROCm 10.0.0 <https://rocm.docs.amd.com/en/docs-10.0.0/install/rocm.html>`_
+   page (the section appears after you select your OS) before installing genomics-toolkit.
+
 
 System requirements
 ===================
@@ -83,6 +86,7 @@ A source build is tagged with the same name as the pulled image (``rocm/genomics
 Develop without the image
 =========================
 To iterate on the pipeline's Nextflow logic without building or pulling an image, and without needing a GPU, install a local toolchain and run the DAG with stub tasks:
+
 .. code-block:: bash
 
    make tools      # local JDK 17 + Nextflow, no sudo

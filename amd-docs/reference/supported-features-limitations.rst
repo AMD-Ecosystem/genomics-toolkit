@@ -134,4 +134,4 @@ Known issues
   To run the image directly as a non-root user, pass ``-u $(id -u):$(id -g)`` to ``docker run``,
   together with ``--group-add`` for the numeric ``/dev/kfd`` and ``/dev/dri`` GIDs so GPU access
   is preserved (group names such as ``render`` do not resolve, as the image has no matching
-  ``/etc/group`` entry). A non-root default user is planned for a future release.
+  ``/etc/group`` entry). 

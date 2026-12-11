@@ -53,7 +53,7 @@ Use ``germline-lr`` for long reads and ``germline-sr`` for short reads.
 Samplesheet
 -----------
 
-A samplesheet is a CSV file with one row per sample — sample name, platform, input reads or a BAM, and an optional target BED. Each row provides either ``fastq_1`` (plus ``fastq_2`` for paired-end reads) or ``bam``, never both: a ``bam`` row is treated as analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed by the pipeline. A single samplesheet can mix both row types
+A samplesheet is a CSV file with one row per sample — sample name, platform, input reads or a BAM, and an optional target BED. Each row provides either ``fastq_1`` (plus ``fastq_2`` for paired-end reads) or ``bam``, never both: a ``bam`` row is treated as analysis-ready (alignment and duplicate marking are skipped) but is still sorted and indexed by the pipeline. A single samplesheet can mix both row types:
 
 .. code-block:: text
 
@@ -103,7 +103,7 @@ Beyond ``--input``/``--fasta``/``--outdir``, these options tune GPU usage and pi
      - Notes
    * - ``--gfx_arch``
      - autodetect
-     - GPU architecture to target, e.g. ``gfx942`` or ``gfx950``; detected from the device
+     - GPU architecture to target, e.g., ``gfx942`` or ``gfx950``; detected from the device
        when unset. The image is built for both.
    * - ``--gpus_per_task``
      - ``1``
