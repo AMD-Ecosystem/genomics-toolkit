@@ -34,8 +34,8 @@ System requirements
      - OS
      - AMD Instinct GPU
      - Container engine
-   * - 10.0.0 (included in the Docker image)
-     - Ubuntu 24.04 (included in the Docker image)
+   * - 10.0.0
+     - Ubuntu 24.04
      - MI300X, MI325X, or MI355X
      - Docker, Podman, Singularity, or Apptainer (or run natively inside the image)
 
