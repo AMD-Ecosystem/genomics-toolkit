@@ -20,7 +20,7 @@ kernel driver.
 .. note::
 
    genomics-toolkit requires an AMD Instinct™ GPU (MI300X, MI325X, or MI355X) with the
-   ``amdgpu`` kernel driver installed on the host. ROCm 10.0 is carried inside the image.
+   ``amdgpu`` kernel driver installed on the host. ROCm 10.0.0 is carried inside the image.
    Install the ``amdgpu`` driver and configure GPU access per the AMD Instinct Data Center GPU
    install guide before starting.
 
@@ -50,7 +50,7 @@ Install genomics-toolkit using the Docker image
    IMAGE=rocm/genomics-toolkit:26.11
    docker pull "$IMAGE"
 
-The tag is the toolkit version. The image carries ROCm 10.0 and covers every supported GPU
+The tag is the toolkit version. The image carries ROCm 10.0.0 and covers every supported GPU
 (gfx942 and gfx950); there is no architecture-specific tag.
 
 2. Verify GPU access

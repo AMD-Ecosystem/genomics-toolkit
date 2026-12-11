@@ -13,8 +13,9 @@ genomics-toolkit on ROCm documentation
 
 genomics-toolkit is a GPU-accelerated genomics pipeline suite that runs a complete secondary
 analysis workflow—from raw FASTQ reads through alignment, variant calling, and joint
-genotyping to a final VCF. Long-read alignment and variant calling in both lanes run on
-AMD Instinct™ GPUs via ROCm.
+genotyping to a final VCF. Long-read alignment (minimap2) and variant calling (Clair3 in the long-read lane,
+DeepVariant in the short-read lane) run on AMD Instinct™ GPUs via ROCm.
+Short-read alignment runs on the CPU.
 
 The pipeline integrates GPU-accelerated minimap2 for alignment and GPU-accelerated variant
 callers to deliver a fully AMD-native secondary analysis path, orchestrated by Nextflow:
