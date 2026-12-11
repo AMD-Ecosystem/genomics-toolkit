@@ -17,6 +17,7 @@ by genomics-toolkit on ROCm. It also lists the features that are not supported a
 Pipelines
 =========
 genomics-toolkit provides two variant-calling pipelines, selected via ``--pipeline``, plus joint genotyping and an accuracy gate that build on their output. For each, the table gives the platform it supports, its data path through the toolkit, and its current status:
+
 .. list-table::
    :header-rows: 1
    :widths: 20 15 45 20
@@ -114,7 +115,7 @@ Unsupported features
 - omp-bowtie2
 - Joint genotyping of long-read samples
 - Trio, somatic, and pangenome-aware DeepVariant
-- Kubernetes execution (profile exists but has not been validated in this release)
+- Kubernetes execution
 
 Known issues
 ============
@@ -125,4 +126,12 @@ Known issues
   Java deserialization; fixed in Guava 33.7.2). Nextflow is used unmodified, so the JAR is
   not repackaged.
 
-- **Containers run as root:** The image sets no non-root default user.
+- **Containers run as root by default:** The image sets no non-root default user, so running
+  the image directly with ``docker run`` — including the ``genomics-toolkit`` launcher's own
+  invocations — executes as root inside the container. Pipeline tasks are not affected:
+  ``nextflow.config`` sets ``docker.runOptions = '-u $(id -u):$(id -g)'``, so each task
+  container runs as the invoking user's UID and GID, and output files are owned by that user.
+  To run the image directly as a non-root user, pass ``-u $(id -u):$(id -g)`` to ``docker run``,
+  together with ``--group-add`` for the numeric ``/dev/kfd`` and ``/dev/dri`` GIDs so GPU access
+  is preserved (group names such as ``render`` do not resolve, as the image has no matching
+  ``/etc/group`` entry). A non-root default user is planned for a future release.
