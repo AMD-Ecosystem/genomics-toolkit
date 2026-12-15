@@ -11,7 +11,7 @@
 Bundled components
 ************************
 
-The genomics-toolkit on ROCm image bundles the following components:
+The genomics-toolkit on ROCm 26.11 image bundles the following components:
 
 .. list-table::
    :header-rows: 1

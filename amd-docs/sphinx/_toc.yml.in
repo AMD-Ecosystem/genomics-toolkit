@@ -21,7 +21,7 @@ subtrees:
 - caption: Reference
   entries:
   - file: reference/components
-    title: Components inside
+    title: Bundled components
   - file: reference/supported-features-limitations
     title: Supported features and limitations
 
