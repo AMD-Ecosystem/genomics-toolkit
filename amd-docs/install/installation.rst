@@ -5,6 +5,9 @@
    :description: genomics-toolkit is a GPU-accelerated genomics pipeline suite for AMD Instinct GPUs.
    :keywords: life sciences, genomics-toolkit on ROCm installation, install genomics-toolkit for AMD ROCm
 
+.. |nbsp| unicode:: 0xA0
+   :trim:
+
 .. _installing-genomics-toolkit:
 
 ***********************************
