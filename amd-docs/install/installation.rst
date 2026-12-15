@@ -63,13 +63,13 @@ The tag is the toolkit version. The image carries ROCm 10.0.0 and covers every s
 2. Verify GPU access
 --------------------
 
-Confirm that ROCm, the container engine, and the GPUs are all reachable:
+Confirm that the GPUs are reachable:
 
 .. code-block:: bash
 
    docker run --rm --device=/dev/kfd --device=/dev/dri "$IMAGE" genomics-toolkit doctor
 
-``genomics-toolkit doctor`` reports local ROCm, GPU, and container readiness.
+``genomics-toolkit doctor`` reports GPU visibility and the suggested flags. Inside the image the ROCm userspace row shows as not found. ROCm is installed as a Python wheel rather than under ``/opt/rocm``. That does not affect the run.
 
 Build from source
 =================
@@ -85,7 +85,7 @@ Most users should pull the prebuilt image instead; build from source only when d
    make image-integration  # integration layer only (no component images needed)
    make image-shell        # interactive shell with GPUs passed through
 
-A source build is tagged with the same name as the pulled image (``rocm/genomics-toolkit:26.11``).
+``make image`` produces ``rocm/genomics-toolkit:26.11``. ``make image-integration`` produces ``rocm/genomics-toolkit:26.11-integration``.
 
 Develop without the image
 =========================
@@ -95,4 +95,4 @@ To iterate on the pipeline's Nextflow logic without building or pulling an image
 
    make tools      # local JDK 17 + Nextflow, no sudo
    make testdata   # synthetic 200 kb reference + reads
-   make stub       # run the whole DAG with stub tasks
+   make stub       # run the long-read pipeline with stub tasks
