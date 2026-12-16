@@ -23,13 +23,8 @@ kernel driver.
    genomics-toolkit requires an AMD Instinct™ GPU (MI300X, MI325X, or MI355X)    
    with the ``amdgpu`` kernel driver installed on the host. ROCm 10.0.0 is carried inside 
    the image.                                                                
-   Check `Kernel driver and firmware bundle support <https://rocm.docs.amd.com/en
-   /docs-10.0.0/install/rocm.html#kernel-driver-and-firmware-bundle-support>`_   
-   for the supported ``amdgpu``
-   versions for your system. Then `install the amdgpu driver                     
-   <https://instinct.docs.amd.com/projects/amdgpu-docs/en/docs-31.50.0/install/de
-   tailed-install/package-manager/package-manager-ubuntu.html>`_ and follow the
-   `configure GPU access <https://rocm.docs.amd.com/en/docs-10.0.0/install/rocm.html#conigure-permissions-for-gpu-access-i-pkgman-i-pip-i-tar-os-ubuntu-os-debian-os-rhel-os-oracle-linux-os-rocky-linux-os-sles-os-wsl>`_ instructions.
+   Select a supported amdgpu version for your system from `Kernel driver and firmware bundle support <https://rocm.docs.amd.com/en/docs-10.0.0/about/release-notes.html#kernel-driver-and-firmware-bundle-support>`_ and follow the installation instructions for that driver version. After that, 
+   `configure GPU access <https://rocm.docs.amd.com/en/docs-10.0.0/install/rocm.html?fam=all&w=compute&os=ubuntu&ubuntu-ver=24.04&i=pkgman#configure-permissions-for-gpu-access-i-pkgman-i-pip-i-tar-os-ubuntu-os-debian-os-rhel-os-oracle-linux-os-rocky-linux-os-sles-os-wsl>`_ on the host.
 
 System requirements
 ===================
