@@ -68,3 +68,8 @@ The documentation is structured as follows:
 
     * :doc:`Run genomics-toolkit <howto/run-genomics-toolkit>`
 
+To contribute to genomics-toolkit on ROCm, refer to
+`Contributing to genomics-toolkit on ROCm <https://github.com/AMD-Ecosystem/genomics-toolkit/blob/amd-develop/CONTRIBUTING.md>`_.
+
+You can find licensing information on the
+:doc:`Licensing <license>` page.
