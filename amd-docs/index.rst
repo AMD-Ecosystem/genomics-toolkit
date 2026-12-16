@@ -11,6 +11,10 @@
 genomics-toolkit on ROCm documentation
 **************************************
 
+.. important::
+
+  genomics-toolkit on ROCm is in an early access state. Running production workloads with the component is not recommended.
+
 genomics-toolkit is a GPU-accelerated genomics pipeline suite that runs a complete secondary
 analysis workflow—from raw FASTQ reads through alignment, variant calling, and joint
 genotyping to a final VCF. Long-read alignment (`minimap2 <https://rocm.docs.amd.com/projects/minimap2/en/docs-26.11/>`_) and variant calling (Clair3 in the long-read lane,
@@ -43,10 +47,6 @@ genomics-toolkit on ROCm includes the following key features:
 
 - **GPU-accelerated alignment:** Uses AMD GPU-accelerated minimap2 for long-read alignment;
   short reads are aligned with minimap2's ``sr`` preset on the CPU.
-
-.. note::
-
-  genomics-toolkit on ROCm is in an early access state. Running production workloads is not recommended.
 
 The code is open and hosted at `<https://github.com/AMD-Ecosystem/genomics-toolkit>`_.
 
