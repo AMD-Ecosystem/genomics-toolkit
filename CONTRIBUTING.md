@@ -1,34 +1,30 @@
-*Applies to: Linux*
-
 General process
 ---------------
 
-* Fork [AMD-Ecosystem/genomics-toolkit](https://github.com/AMD-Ecosystem/genomics-toolkit) (to be published).
-  The repository has no separate CONTRIBUTING guide; its README describes the layout and the test targets.
-* Make your change on a topic branch.
-* Validate on at least one AMD Instinct GPU, then open a pull request.
+* Fork [AMD-Ecosystem/genomics-toolkit](https://github.com/AMD-Ecosystem/genomics-toolkit).
+* Make your changes on a topic branch.
+* Validate on at least one supported AMD Instinct™ GPU, then open a pull request.
 
-Changes to a **component** (minimap2, DeepVariant) belong in that component's repository;
-changes to **Clair3** belong upstream at [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3);
-changes to **Nextflow** belong upstream at
-[nextflow-io/nextflow](https://github.com/nextflow-io/nextflow). This repository carries the
-integration layer, not component or orchestrator source.
+Changes to a **component** ([minimap2](https://github.com/AMD-Ecosystem/minimap2), [DeepVariant](https://github.com/AMD-Ecosystem/google-deepvariant)) belong to that component's repository. Changes to **Clair3** belong upstream at [HKU-BAL/Clair3](https://github.com/HKU-BAL/Clair3), and 
+changes to **Nextflow** belong upstream at [nextflow-io/nextflow](https://github.com/nextflow-io/nextflow). This repository carries the integration layer, not component or orchestrator source.
 
 AMD ROCm requirements for a contribution
 ----------------------------------------
 
-* Validate on at least one AMD Instinct GPU (gfx942 or gfx950).
+* Validate on at least one supported AMD Instinct GPU (`gfx942` or `gfx950`).
 * Run the pipeline end to end and confirm it still produces a VCF, with GPU alignment and GPU calling
   enabled.
-* Where accuracy could be affected, run the hap.py gate against a GIAB truth set and confirm no
+* Where accuracy could be affected, run the `hap.py` gate against a GIAB truth set and confirm no
   regression.
-* Do not regress the documented test suite.
+* Ensure that your changes do not introduce regressions in the documented test suite.
 * **Do not commit measured performance numbers to the repository.** Results
   belong on the release performance page. The one exception is the accuracy baselines the benchmark gate enforces
   (`tests/giab/benchmark.sh`); change them only together with the measurement that justifies it.
 
 Developing and testing
 ----------------------
+
+Use the following make commands for development and testing:
 
 ```bash
 make tools        # local JDK 17 + Nextflow, no sudo
