@@ -14,8 +14,11 @@ Supported features and limitations
 This page describes the pipelines, GPU-accelerated components, and execution surfaces supported
 by genomics-toolkit on ROCm. It also lists the features that are not supported and some known issues.
 
+Supported features
+==================
+
 Pipelines
-=========
+~~~~~~~~~
 genomics-toolkit provides two variant-calling pipelines, selected via ``--pipeline``, plus joint genotyping and an accuracy gate that build on their output. For each, the table gives the platform it supports, its data path through the toolkit, and its current status:
 
 .. list-table::
@@ -50,7 +53,7 @@ analysis-ready BAM. BAM rows skip alignment and duplicate marking but are still 
 indexed. Both kinds may appear in one samplesheet.
 
 GPU-accelerated components
-==========================
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -74,7 +77,7 @@ GPU-accelerated components
      - Joint genotyping, file handling, accuracy gate.
 
 Execution surfaces
-==================
+~~~~~~~~~~~~~~~~~~
 
 An execution surface is a container runtime, executor, or scheduler that genomics-toolkit can run under. The table below shows how each surface requests AMD GPUs and its validation status. Each GPU task declares its need with Nextflow's vendor-neutral accelerator directive, and the executor or container engine provides the devices as shown below. All surfaces run on unmodified Nextflow.
 
@@ -108,8 +111,10 @@ GPU scheduling is controlled by ``--gpus_per_task``, ``--gpu_maxforks``, ``--gpu
 (binds each task to distinct devices), and ``--gpu_lock_dir`` for shared nodes. Set both ``--gpu_align`` 
 and ``--gpu_call`` to ``false`` to establish a CPU baseline for comparing CPU and GPU execution times.
 
-Unsupported features
-====================
+Limitations
+===========
+
+These features are not supported:
 
 - miniBWA
 - omp-bowtie2
