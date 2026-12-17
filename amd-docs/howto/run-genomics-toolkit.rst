@@ -125,4 +125,4 @@ Beyond ``--input``/``--fasta``/``--outdir``, these options tune GPU usage and pi
      - Joint genotyping of per-sample gVCFs with GLnexus; short-read lane only.
    * - ``--truth_vcf`` / ``--truth_bed``
      - —
-     - Enables the hap.py accuracy gate.
+     - Enables the ``hap.py`` accuracy gate.
