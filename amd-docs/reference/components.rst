@@ -35,6 +35,6 @@ The genomics-toolkit on ROCm 26.11 image bundles the following components:
    * - `samtools <https://github.com/samtools/samtools>`_ / `bcftools <https://github.com/samtools/bcftools>`_
      - samtools 1.19.2 / bcftools 1.19
      - BAM sorting, indexing, and VCF post-processing; runs on CPU.
-   * - `Nextflow <https://github.com/nextflow-io/nextflow>`_ + `pipeline scripts <https://github.com/AMD-Ecosystem/genomics-toolkit/tree/main/workflows>`_
+   * - `Nextflow <https://github.com/nextflow-io/nextflow>`_ + `pipeline scripts <https://github.com/AMD-Ecosystem/genomics-toolkit/tree/release/26.11/workflows>`_
      - 26.10.3
      - Orchestrates the full pipeline; the sample's platform selects the variant-calling lane.
